@@ -46,7 +46,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .tb{width:60px;height:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:500;line-height:1}
 .tb:hover{background:var(--chrome2)}.tb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tb.on{background:var(--tape);color:var(--tapeInk)}
-.grp-m .tb{color:var(--dim)}.grp-m .tb.on{background:var(--dim);color:#fff}
+#bRefresh{background:var(--bad);color:#fff}#bRefresh:hover{filter:brightness(1.08)}.grp-m .tb{color:var(--dim)}.grp-m .tb.on{background:var(--dim);color:#fff}
 .swatch{width:22px;height:22px;border-radius:50%;display:block;box-shadow:0 0 0 2px var(--chrome),0 0 0 3.5px var(--line)}
 #bStyle{border-left:1px solid var(--line);border-radius:0 12px 12px 0;margin-left:2px}
 #penModes .chip.on{background:var(--tape);border-color:var(--tape);color:var(--tapeInk)}
@@ -117,6 +117,7 @@ td.x{color:var(--bad);font-weight:600}
 #imgView.open{display:flex}#imgView img{max-width:100%;max-height:80vh;background:#fff;border-radius:6px;-webkit-touch-callout:default;-webkit-user-select:auto}
 @media(max-width:1000px){#topR .lbl{display:none}#sync{max-width:120px;overflow:hidden;text-overflow:ellipsis}}
 @media(max-width:760px){.lbl{display:none}#jobName{max-width:90px}#panel,#jobs{left:8px;right:8px;width:auto;top:auto;height:62vh}#jobName{max-width:120px}#sync{display:none}}
+@media(max-width:600px){#topL{max-width:calc(100vw - 20px)}#topR{top:calc(66px + var(--st))}#zoom{display:none}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -130,7 +131,6 @@ td.x{color:var(--bad);font-weight:600}
   <span id="sync">Saved</span>
 </div>
 <div class="bar" id="topR">
-  <button class="ib" id="bRefresh" title="Delete everything drawn on this board" style="background:var(--bad);color:#fff"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span class="lbl">Clear board</span></button>
   <button class="ib" id="bUndo" title="Undo (two-finger tap)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
   <button class="ib" id="bRedo" title="Redo (three-finger tap)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
   <div class="sep"></div>
@@ -159,6 +159,7 @@ td.x{color:var(--bad);font-weight:600}
   <div class="bar grp">
     <button class="tb" id="bInsert" title="Add a photo or the site checklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
   </div>
+  <div class="bar grp grp-x"><button class="tb" id="bRefresh" title="Delete everything drawn on this board"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span>Clear</span></button></div>
 </div>
 
 <div class="pop" id="stylePop">
