@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Stair Sketch</title>
+<meta name="claude:search" content="An infinite sketching canvas for measuring stairs on site with Apple Pencil or a finger. Draw freehand, hold to straighten lines, add dimension lines with editable values such as floor to floor, opening length and headroom, and drop in photos or stair templates. A built-in stair calculator works out risers, goings and headroom checks, and jobs export as PDF or PNG. Similar to a whiteboard or Freeform-style notes app, made for builders and stair makers.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1f2226">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Stair Sketch">
+<style>
+/* VOICE: a site tool, calm and exact, out of the way of the drawing.
+   IDEA: a builder's drafting pad with a tape measure clipped to it.
+   PICTURE: the canvas itself, engineering-grid paper edge to edge, red drafting dimensions.
+   COLOUR and TYPE: paper white / graphite night, tape-measure yellow for the active tool, drafting red for dimensions; Barlow and Barlow Condensed for numbers.
+   LAYOUT: full-bleed canvas, floating top bar, tool pill at the bottom, side panel for measurements and calculator. */
+:root{color-scheme:light dark;
+--paper:light-dark(#f8f7f3,#16181b);--ink:light-dark(#1b1d21,#ecebe6);--muted:light-dark(#686b72,#9b9ea6);
+--chrome:light-dark(rgba(255,255,255,.94),rgba(37,40,45,.94));--chrome2:light-dark(#f1f0ec,#2e3238);--line:light-dark(#e2e0d9,#3a3e45);
+--tape:#ffc21a;--tapeInk:#241a00;--dim:light-dark(#d4400c,#ff8b52);--ok:light-dark(#1f7a45,#52cf86);--bad:light-dark(#c2351a,#ff7a5c);--blue:light-dark(#1d5fd1,#6ea2ff);
+--sh:0 1px 2px rgba(0,0,0,.08),0 6px 22px rgba(0,0,0,.12);
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--paper);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;font:inherit;color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#stage{position:fixed;inset:0}#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.bar{position:fixed;display:flex;gap:4px;align-items:center;background:var(--chrome);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:4px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);z-index:5}
+#topL{top:calc(10px + var(--st));left:calc(10px + var(--sl));max-width:calc(50vw - 20px)}
+#topR{top:calc(10px + var(--st));right:calc(10px + var(--sr))}
+.ib{height:44px;min-width:44px;padding:0 10px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-weight:500}
+.ib:hover{background:var(--chrome2)}.ib svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib[disabled]{opacity:.35}.ib.on{background:var(--tape);color:var(--tapeInk)}
+#jobName{font-weight:600;font-size:17px;padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;height:44px;border-radius:10px}
+#sync{font-size:13px;color:var(--muted);padding-right:8px;white-space:nowrap}
+#tools{position:fixed;left:0;right:0;bottom:calc(12px + var(--sb));display:flex;justify-content:center;align-items:flex-end;gap:12px;z-index:5;pointer-events:none;flex-wrap:wrap;padding:0 10px}
+#tools .bar{position:static;pointer-events:auto;gap:2px}
+.tb{width:60px;height:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:500;line-height:1}
+.tb:hover{background:var(--chrome2)}.tb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tb.on{background:var(--tape);color:var(--tapeInk)}
+.grp-m .tb{color:var(--dim)}.grp-m .tb.on{background:var(--dim);color:#fff}
+.swatch{width:22px;height:22px;border-radius:50%;display:block;box-shadow:0 0 0 2px var(--chrome),0 0 0 3.5px var(--line)}
+#bStyle{border-left:1px solid var(--line);border-radius:0 12px 12px 0;margin-left:2px}
+#penModes .chip.on{background:var(--tape);border-color:var(--tape);color:var(--tapeInk)}
+#bDot.on small{color:var(--ink);font-weight:600}
+@media(max-width:600px){.tb{width:48px}.tb span{font-size:12px}}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:4px 3px}
+.dot{width:30px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
+.dot i{width:22px;height:22px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.dot.on i{box-shadow:0 0 0 2px var(--chrome),0 0 0 4px var(--ink)}
+.sz i{background:var(--ink);border-radius:50%;box-shadow:none}.sz.on{background:var(--chrome2)}
+#zoom{left:calc(10px + var(--sl));top:calc(66px + var(--st))}#zoom .ib{font-variant-numeric:tabular-nums;font-size:14px}
+#banner{position:fixed;top:calc(66px + var(--st));left:50%;transform:translateX(-50%);background:var(--dim);color:#fff;border-radius:12px;padding:6px 6px 6px 14px;display:none;align-items:center;gap:8px;font-weight:600;z-index:6;box-shadow:var(--sh)}
+#banner button{color:#fff;height:36px;width:36px;border-radius:8px}
+#selBar{position:fixed;display:none;z-index:6;transform:translate(-50%,-100%)}
+#toast{position:fixed;left:50%;bottom:calc(84px + var(--sb));transform:translateX(-50%) translateY(10px);background:#1b1d21;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.pop{position:fixed;z-index:15;background:var(--chrome);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:8px;display:none;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);min-width:230px}
+#stylePop{width:310px}.pop.open{display:block}.pop .mi{display:flex;width:100%;align-items:center;gap:10px;height:46px;padding:0 12px;border-radius:10px;text-align:left}
+.pop .mi:hover{background:var(--chrome2)}.pop .mi small{color:var(--muted);margin-left:auto;font-size:13px}
+.pop h4{margin:6px 12px 4px;font-size:13px;color:var(--muted);font-weight:500}
+#panel{position:fixed;top:calc(66px + var(--st));right:calc(10px + var(--sr));bottom:calc(76px + var(--sb));width:390px;z-index:8;display:none;flex-direction:column;background:var(--chrome);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);overflow:hidden}
+#panel.open{display:flex}
+#jobs{position:fixed;top:calc(66px + var(--st));left:calc(10px + var(--sl));bottom:calc(76px + var(--sb));width:340px;z-index:8;display:none;flex-direction:column;background:var(--chrome);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);overflow:hidden}
+#jobs.open{display:flex}
+.ph{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+.seg{display:flex;background:var(--chrome2);border-radius:11px;padding:3px;flex:1}
+.seg button{flex:1;height:38px;border-radius:9px;font-weight:600;font-size:15px}.seg button.on{background:var(--chrome);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pb{overflow-y:auto;padding:14px 16px 24px;flex:1;-webkit-overflow-scrolling:touch}
+.pb h3{font-size:15px;margin:18px 0 8px;font-weight:600}.pb h3:first-child{margin-top:0}
+.fld{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px;align-items:center;margin-bottom:8px}
+.fld label{font-size:15px}.fld label small{display:block;color:var(--muted);font-size:13px}
+.inp{width:100%;height:44px;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:0 10px;font-size:17px;font-variant-numeric:tabular-nums}
+textarea.inp{height:76px;padding:8px 10px;resize:vertical;font-size:16px}
+.num{position:relative}.num .inp{padding-right:36px;text-align:right}.num span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.hero{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:6px 0 12px}
+.hero b{display:block;font:700 clamp(30px,4vw,40px)/1.05 'Barlow Condensed',sans-serif;letter-spacing:.2px}
+.hero p{margin:6px 0 0;color:var(--muted);font-size:15px}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.chk i{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--ok)}.chk.bad i{background:var(--bad)}.chk.na i{background:var(--line)}
+.chk span{flex:1}.chk em{font-style:normal;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--muted);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+td{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}tr.opt{cursor:pointer}tr.opt.on td{background:color-mix(in srgb,var(--tape) 30%,transparent)}
+td.x{color:var(--bad);font-weight:600}
+.btn{height:46px;border-radius:12px;padding:0 16px;font-weight:600;background:var(--chrome2);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{background:var(--tape);color:var(--tapeInk)}.btn.wide{width:100%;margin-top:10px}.btn.danger{color:var(--bad)}
+.note{color:var(--muted);font-size:13px;margin-top:14px}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.key{border:1px solid var(--line);border-radius:10px;padding:7px 10px;text-align:left;background:var(--paper);min-height:54px}
+.key small{display:block;color:var(--muted);font-size:13px}.key b{font:600 18px 'Barlow Condensed';font-variant-numeric:tabular-nums}.key.miss b{color:var(--dim)}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.mrow button{text-align:left;padding:8px 0;font-size:15px}.mrow.miss button{color:var(--dim)}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ph1{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--paper)}
+.ph1 img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;cursor:zoom-in}.ph1 .inp{border:0;border-top:1px solid var(--line);border-radius:0;height:40px;font-size:15px}
+.ph1 .pa{display:flex;border-top:1px solid var(--line)}.ph1 .pa button{flex:1;height:40px;font-size:14px}.ph1 .pa button+button{border-left:1px solid var(--line)}
+.jrow{border-bottom:1px solid var(--line);padding:10px 4px;display:flex;align-items:center;gap:6px}
+.jrow .jo{flex:1;text-align:left;padding:4px}.jrow .jo b{display:block;font-weight:600;font-size:16px}.jrow .jo small{color:var(--muted);font-size:13px}
+.jrow.cur .jo b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tape);margin-right:7px;vertical-align:2px}
+.modal{position:fixed;left:50%;top:calc(70px + var(--st));transform:translateX(-50%);width:min(460px,calc(100vw - 20px));z-index:30;background:var(--chrome);border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.3);padding:16px;display:none;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.modal.open{display:block}.modal h3{margin:0 0 10px;font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{height:38px;padding:0 12px;border-radius:19px;border:1px solid var(--line);background:var(--paper);font-size:15px}.chip.on{background:var(--dim);border-color:var(--dim);color:#fff}
+.bigval{display:flex;gap:8px;align-items:center}.bigval .inp{height:58px;font:600 30px 'Barlow Condensed',sans-serif;text-align:right;flex:1}
+.bigval .seg{flex:none;width:110px}
+.acts{display:flex;gap:8px;margin-top:14px}.acts .sp{flex:1}
+#scrim{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.2);display:none}#scrim.open{display:block}
+#imgView{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;color:#fff}
+#imgView.open{display:flex}#imgView img{max-width:100%;max-height:80vh;background:#fff;border-radius:6px;-webkit-touch-callout:default;-webkit-user-select:auto}
+@media(max-width:1000px){#topR .lbl{display:none}#sync{max-width:120px;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:760px){.lbl{display:none}#jobName{max-width:90px}#panel,#jobs{left:8px;right:8px;width:auto;top:auto;height:62vh}#jobName{max-width:120px}#sync{display:none}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv" aria-label="Drawing canvas"></canvas></div>
+
+<div class="bar" id="topL">
+  <button class="ib" id="bJobs" title="Jobs"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button id="jobName" title="Job details">Stair Sketch</button>
+  <button class="ib on" id="bSave" title="Save now (⌘S)"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg><span class="lbl">Save</span></button>
+  <span id="sync">Saved</span>
+</div>
+<div class="bar" id="topR">
+  <button class="ib" id="bRefresh" title="Refresh the app" style="background:var(--bad);color:#fff"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
+  <button class="ib" id="bUndo" title="Undo (two-finger tap)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+  <button class="ib" id="bRedo" title="Redo (three-finger tap)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+  <div class="sep"></div>
+  <button class="ib" id="bPencil" title="Only Apple Pencil draws"><svg viewBox="0 0 24 24"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5"/></svg><span class="lbl" id="pencilLbl">Finger draws</span></button>
+  <button class="ib" id="bMeas" title="Measurements"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="lbl">Measurements</span></button>
+  <button class="ib" id="bPhotos" title="Job photos"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Photos</span></button>
+  <button class="ib" id="bExport" title="Share or export"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v6h14v-6"/></svg><span class="lbl">Share</span></button>
+</div>
+
+<div id="tools">
+  <div class="bar grp" aria-label="Draw">
+    <button class="tb" data-tool="select" title="Select and move (V)"><svg viewBox="0 0 24 24"><path d="M6 3l13 8-6 1.6L10 19z"/></svg><span>Select</span></button>
+    <button class="tb" data-tool="pen" title="Pencil (P). Tap again for pencil styles"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></svg><span>Pencil</span></button>
+    <button class="tb" data-tool="line" title="Straight line (L): press and drag"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg><span>Line</span></button>
+    <button class="tb" data-tool="dline" title="Dotted line: press and drag"><svg viewBox="0 0 24 24"><path d="M5 19L19 5" stroke-dasharray="0.1 3.4" stroke-width="2.4"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg><span>Dotted</span></button>
+    <button class="tb" data-tool="rect" title="Rectangle or square (R): press and drag"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/></svg><span>Box</span></button>
+    <button class="tb" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 7V4h14v3M12 4v16M9 20h6"/></svg><span>Text</span></button>
+    <button class="tb" data-tool="eraser" title="Erase (E): removes the whole line or stroke it touches"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 6 6-5 5H8zM10 9l6 6M9 20h11"/></svg><span>Erase</span></button>
+    <button class="tb" data-tool="trim" title="Trim (K): rub over part of a line to cut just that bit away"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.6L20 18M8.2 16.4L20 6"/></svg><span>Trim</span></button>
+    <button class="tb" id="bStyle" title="Colour, thickness, dotted and pencil style"><i class="swatch" id="styleDot"></i><span>Style</span></button>
+  </div>
+  <div class="bar grp grp-m" aria-label="Measure">
+    <button class="tb" data-tool="dim" title="Measure (D): press and drag, then enter the size"><svg viewBox="0 0 24 24"><path d="M3 7v10M21 7v10M3 12h18M6 9.5L3 12l3 2.5M18 9.5l3 2.5-3 2.5"/></svg><span>Measure</span></button>
+    <button class="tb" data-tool="note" title="Point note (N): press on a point, drag to where the label goes, then write"><svg viewBox="0 0 24 24"><path d="M4 20l8-8M4 20l1.2-4.4M4 20l4.4-1.2M12 3h9v8h-9z"/></svg><span>Note</span></button>
+  </div>
+  <div class="bar grp">
+    <button class="tb" id="bInsert" title="Add a photo or the site checklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
+  </div>
+</div>
+
+<div class="pop" id="stylePop">
+  <div id="penSec"><h4>Pencil</h4>
+  <div class="chips" id="penModes" style="padding:0 8px">
+    <button class="chip" data-pm="free" title="Draws exactly what you draw">Free</button>
+    <button class="chip" data-pm="ortho" title="Every stroke becomes horizontal and vertical lines">90° only</button>
+    <button class="chip" data-pm="shape" title="Tidies rough lines, circles, rectangles and triangles">Shape fix</button>
+    <button class="chip" data-tool="marker" title="See-through highlighter">Highlighter</button>
+  </div></div>
+  <h4>Colour</h4><div id="colors" style="padding:0 4px 6px;display:block"></div>
+  <span id="sepC" hidden></span>
+  <div id="sizeSec"><h4>Thickness</h4><div id="sizes" style="padding:0 4px 6px;display:block"></div></div>
+  <button class="mi" id="bDot">Dotted line<small id="dotState">Off</small></button>
+</div>
+
+<div class="bar" id="zoom">
+  <button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+  <button class="ib" id="zFit" title="Zoom to fit">100%</button>
+  <button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+</div>
+
+<div id="banner"><span id="bannerTxt"></span><button id="bannerX" aria-label="Cancel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="bar" id="selBar"></div>
+<div id="toast"></div>
+
+<div class="pop" id="insertPop">
+  <h4>Insert</h4>
+  <button class="mi" data-ins="camera"><b>Take a photo</b> <small>opens the camera</small></button>
+  <button class="mi" data-ins="photo">Choose from photo library</button>
+  <button class="mi" data-ins="check">Site measuring checklist</button>
+</div>
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="photoIn" accept="image/*" multiple hidden>
+
+<div class="pop" id="exportPop">
+  <h4>Share this job</h4>
+  <button class="mi" data-ex="pdf"><b>Share PDF</b> <small>drawing, measurements, photos</small></button>
+  <button class="mi" data-ex="png">Save PNG image</button>
+  <button class="mi" data-ex="view">Show image <small>press and hold to save</small></button>
+  <button class="mi" data-ex="copy">Copy measurements as text</button>
+</div>
+
+<aside id="panel">
+  <div class="ph"><div class="seg"><button data-tab="meas">Measurements</button><button data-tab="photos">Photos</button><button data-tab="calc">Stair calc</button></div>
+  <button class="ib" id="panelX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb" id="pMeas"></div>
+  <div class="pb" id="pPhotos" hidden></div>
+  <div class="pb" id="pCalc" hidden></div>
+</aside>
+
+<aside id="jobs">
+  <div class="ph"><b style="flex:1;padding-left:8px;font-size:17px">Jobs</b><button class="btn pri" id="newJob">New job</button>
+  <button class="ib" id="jobsX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb" id="jobList"></div>
+</aside>
+
+<div id="scrim"></div>
+<form class="modal" id="dimModal" autocomplete="off">
+  <h3>Dimension</h3>
+  <div class="chips" id="dimChips"></div>
+  <input class="inp" id="dimName" placeholder="Name this measurement" style="margin-bottom:10px">
+  <div class="bigval"><input class="inp" id="dimVal" inputmode="decimal" placeholder="?" aria-label="Value"><div class="seg" id="dimUnit"><button type="button" data-u="mm" class="on">mm</button><button type="button" data-u="m">m</button></div></div>
+  <div class="acts"><button type="button" class="btn danger" id="dimDel">Delete</button><span class="sp"></span><button type="button" class="btn" id="dimCancel">Cancel</button><button type="submit" class="btn pri">Done</button></div>
+</form>
+<form class="modal" id="txtModal" autocomplete="off">
+  <h3>Text</h3>
+  <textarea class="inp" id="txtVal" style="height:110px" placeholder="Write with Apple Pencil or type"></textarea>
+  <div class="chips" id="txtSize" style="margin-top:10px"><button type="button" class="chip" data-s="16">Small</button><button type="button" class="chip" data-s="24">Medium</button><button type="button" class="chip" data-s="40">Large</button></div>
+  <div class="acts"><button type="button" class="btn danger" id="txtDel">Delete</button><span class="sp"></span><button type="button" class="btn" id="txtCancel">Cancel</button><button type="submit" class="btn pri">Done</button></div>
+</form>
+<form class="modal" id="jobModal" autocomplete="off">
+  <h3>Job details</h3>
+  <input class="inp" id="jmName" placeholder="Job name" style="margin-bottom:8px">
+  <input class="inp" id="jmAddr" placeholder="Site address" style="margin-bottom:8px">
+  <textarea class="inp" id="jmNotes" placeholder="Notes: client, finish levels, materials"></textarea>
+  <div class="acts"><span class="sp"></span><button type="submit" class="btn pri">Done</button></div>
+</form>
+<div class="modal" id="shareModal"><h3>Ready to share</h3><p id="shareInfo" style="margin:0 0 6px;color:var(--muted)"></p>
+  <p style="margin:0">Send it with Mail, Messages or AirDrop, or save it to Files or Google Drive.</p>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn" id="shareClose">Close</button><button type="button" class="btn pri" id="shareGo">Share</button></div></div>
+<input type="file" id="backupIn" accept=".json,application/json" hidden>
+<form class="modal" id="loginModal" autocomplete="on"><h3>Team sign in</h3>
+  <p style="margin:0 0 10px;color:var(--muted)">Sign in once with the team login so everyone sees the same jobs. The app still works without internet.</p>
+  <input class="inp" id="lgEmail" type="email" autocomplete="username" placeholder="Team email" style="margin-bottom:8px">
+  <input class="inp" id="lgPw" type="password" autocomplete="current-password" placeholder="Password">
+  <p id="loginErr" style="margin:8px 0 0;color:#c2410c;min-height:1.2em"></p>
+  <div class="acts"><button type="button" class="btn" id="lgLater">Not now</button><span class="sp"></span><button type="submit" class="btn pri" id="lgGo">Sign in</button></div></form>
+<div id="imgView"><img id="imgViewImg" alt="Exported drawing"><div>Press and hold the image, then choose Save to Photos or Share.</div><button class="btn" id="imgViewX" style="color:var(--ink)">Close</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const cv=$('#cv'),ctx=cv.getContext('2d'),stage=$('#stage');
+const LABELS=[['ftf','Floor to floor'],['slab','Upper floor depth'],['olen','Opening length'],['owid','Opening width'],['run','Available run'],['width','Stair width'],['ceil','Floor to ceiling'],['rise','Riser'],['going','Going'],['head','Headroom'],['wall','Wall to wall'],['other','Other']];
+const LN=Object.fromEntries(LABELS);
+const KEYS=['ftf','slab','olen','owid','run','width','ceil','wall'];
+const COLORS=['ink','#d4400c','#1d5fd1','#1f8a4c','#8a5a2b','#f5c400'];
+const DARKC={'#d4400c':'#ff8b52','#1d5fd1':'#6ea2ff','#1f8a4c':'#4cc982','#8a5a2b':'#d49a62'};
+const SIZES=[1.4,2.6,5];
+const TH={light:{paper:'#f8f7f3',out:'#d9d7d0',grid:'rgba(40,70,120,.07)',gridM:'rgba(40,70,120,.15)',ink:'#1b1d21',dim:'#d4400c',sel:'#1d5fd1',dark:false},
+          dark:{paper:'#16181b',out:'#0b0c0e',grid:'rgba(170,195,235,.06)',gridM:'rgba(170,195,235,.13)',ink:'#ecebe6',dim:'#ff8b52',sel:'#6ea2ff',dark:true}};
+const EXP={...TH.light,paper:'#ffffff'};
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':mq.matches};
+const TT=()=>isDark()?TH.dark:TH.light;
+const colr=(c,T)=>c==='ink'||!c?T.ink:(T.dark&&DARKC[c])||c;
+const rid=()=>Math.random().toString(36).slice(2,10);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=v=>{v=+v;return Number.isInteger(v)?String(v):(Math.round(v*10)/10).toString()};
+const num=v=>{if(v===''||v==null)return null;const n=+v;return isFinite(n)?n:null};
+const parseLen=(s,unit)=>{s=String(s).trim().toLowerCase().replace(/,/g,'').replace(/\s+/g,'');if(!s)return '';
+  const m=s.match(/^(-?[\d.]+)(mm|cm|m|in|")?$/);if(!m)return null;let v=+m[1];if(!isFinite(v))return null;
+  const u=m[2]||unit;if(u==='m')v*=1000;else if(u==='cm')v*=10;else if(u==='in'||u==='"')v*=25.4;return Math.round(v*10)/10};
+
+let jobs=[],job=null,view={x:0,y:0,z:1},W=0,H=0,dpr=1;
+let tool='pen',color='ink',size=1,pencilOnly=false,penSeen=false,presetLab=null,spaceDown=false;
+let sel=new Set(),past=[],future=[];
+const cache=new WeakMap(),imgs=new Map();
+const items=()=>job?job.items:[];
+
+/* ---------- storage ---------- */
+const idb=(()=>{let p;try{p=new Promise((res,rej)=>{const r=indexedDB.open('stair-sketch',1);r.onupgradeneeded=()=>r.result.createObjectStore('jobs',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){p=Promise.reject(e)}p.catch(()=>{});
+  const tx=(m,fn)=>p.then(d=>new Promise((res,rej)=>{const t=d.transaction('jobs',m),r=fn(t.objectStore('jobs'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)}));
+  return{all:()=>tx('readonly',s=>s.getAll()),put:j=>tx('readwrite',s=>s.put(j)),del:id=>tx('readwrite',s=>s.delete(id))}})();
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+let saveT=null,cloudT=null,cloud=null,syncState='local';
+const hm=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+async function saveNow(){if(!job)return;clearTimeout(saveT);clearTimeout(cloudT);delete job.sample;job.updated=Date.now();setSync('Saving…');await saveLocal();await pushJob(job);
+  toast(cloud?'Saved and shared with the team':'Saved on this iPad');for(const f of saveHooks)try{await f(job)}catch(e){}}
+const saveHooks=[];
+function setSync(t){$('#sync').textContent=t}
+function markDirty(){if(!job)return;job.updated=Date.now();delete job.sample;setSync('Saving…');clearTimeout(saveT);saveT=setTimeout(saveLocal,500);clearTimeout(cloudT);cloudT=setTimeout(()=>pushJob(job),2500)}
+async function saveLocal(){if(!job)return;job.view={...view};
+  try{await idb.put(JSON.parse(JSON.stringify(job)));setSync(cloud?'Saved '+hm()+' · syncing':'Saved '+hm()+' on this device')}
+  catch(e){ls.set('stair-sketch-jobs',JSON.stringify(jobs))?setSync('Saved on this device'):setSync('Not saved: storage full')}}
+const writingArtifact=new Map();
+async function pushJobArtifact(j){if(!cloud||!j||j.sample)return;
+  if(writing.get(j.id)){writing.set(j.id,2);return}writing.set(j.id,1);
+  try{const {imgs:im,...rest}=j;
+    await cloud.db.doc(`data/users/${cloud.uid}/${j.id}`).set({id:j.id,updated:j.updated,name:j.name||'',json:JSON.stringify(rest)});
+    for(const k of Object.keys(im||{})){if(j.imgSent?.[k])continue;
+      try{await cloud.db.doc(`data/users/${cloud.uid}/lists/imgs/${j.id}_${k}`).set({src:im[k]});(j.imgSent||(j.imgSent={}))[k]=1}catch(e){}}
+    if(j===job)setSync('Saved '+hm()+' · in your account');
+  }catch(e){if(j===job)setSync('Saved on this device')}
+  const again=writing.get(j.id)===2;writing.delete(j.id);if(again)pushJob(j)}
+async function initCloudArtifact(){try{const c=window.claude;if(!c||!c.use)return;
+  const [db,user]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!user)return;
+  const uid=await user.id();if(!uid)return;cloud={db,uid};
+  const snap=await db.collection(`data/users/${uid}`).get();const remote=new Map();
+  for(const d of snap.docs){const r=d.data();if(r&&r.id&&r.json)remote.set(r.id,r)}
+  for(const [id,r] of remote){const l=jobs.find(j=>j.id===id);if(l&&l.updated>=r.updated)continue;
+    try{const j=JSON.parse(r.json);j.imgs=l?.imgs||{};j.imgSent={};
+      for(const it of [...j.items.filter(i=>i.t==='i'),...(j.photos||[])])if(!j.imgs[it.k]){try{const s=await db.doc(`data/users/${uid}/lists/imgs/${id}_${it.k}`).get();if(s.exists){j.imgs[it.k]=s.data().src;j.imgSent[it.k]=1}}catch(e){}}
+      if(l)Object.assign(l,j);else jobs.push(j);idb.put(JSON.parse(JSON.stringify(l||j))).catch(()=>{});
+      if(job&&job.id===id){past=[];future=[];sel.clear();req()}}catch(e){}}
+  for(const j of jobs){const r=remote.get(j.id);if(!j.sample&&(!r||j.updated>r.updated))pushJob(j)}
+  setSync('Synced');renderJobs();renderPanel();refreshTop();
+}catch(e){}}
+
+/* ---------- jobs ---------- */
+function newJob(name){return{id:rid(),name:name||'New job',addr:'',notes:'',created:Date.now(),updated:Date.now(),items:[{...Tx([0,0],CHECK,17),lock:true},tbItem([0,215])],imgs:{},photos:[],calc:{},view:{x:30,y:130,z:1}}}
+function openJob(j){j.items=j.items||[];for(const it of j.items)if(it.t==='x'&&/^Measure on site:/.test(it.s||''))it.lock=true;
+  {const ck=j.items.find(it=>it.t==='x'&&it.lock&&/^Measure on site:/.test(it.s||''));const tbi=j.items.find(i=>i.tb);if(tbi&&tbFix(tbi))j.updated=Date.now();if(ck&&!tbi){const n=ck.s.split('\n').length;j.items.splice(j.items.indexOf(ck)+1,0,tbItem([ck.at[0],ck.at[1]+n*ck.z*1.25+12]));j.updated=Date.now()}}job=j;ls.set('stair-last',j.id);past=[];future=[];sel.clear();presetLab=null;
+  for(const [k,src] of Object.entries(j.imgs||{}))if(!imgs.has(j.id+k)){const im=new Image();im.onload=req;im.src=src;imgs.set(j.id+k,im)}
+  if(j.view)view={...j.view};else fitView();refreshTop();renderPanel();renderJobs();req()}
+function refreshTop(){$('#jobName').textContent=job?.name||'Untitled';$('#bUndo').disabled=!past.length;$('#bRedo').disabled=!future.length;
+  $('#banner').style.display=presetLab?'flex':'none';if(presetLab)$('#bannerTxt').textContent='Draw: '+LN[presetLab]}
+
+/* ---------- view ---------- */
+const toW=(sx,sy)=>[(sx-view.x)/view.z,(sy-view.y)/view.z];
+const toS=(wx,wy)=>[wx*view.z+view.x,wy*view.z+view.y];
+let need=false;const req=()=>{if(!need){need=true;requestAnimationFrame(draw)}};
+function zoomAt(sx,sy,z){z=clamp(z,.08,8);const [wx,wy]=toW(sx,sy);view.z=z;view.x=sx-wx*z;view.y=sy-wy*z;req();saveViewSoon()}
+let vT;function saveViewSoon(){clearTimeout(vT);vT=setTimeout(()=>{if(job){job.view={...view};idb.put(JSON.parse(JSON.stringify(job))).catch(()=>{})}},1200)}
+function contentBox(list){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const it of list){const b=bbox(it);x0=Math.min(x0,b[0]);y0=Math.min(y0,b[1]);x1=Math.max(x1,b[2]);y1=Math.max(y1,b[3])}return x0>x1?null:[x0,y0,x1,y1]}
+const SHEET=[-20,-20,2780,1960];
+function sheetBox(){const b=contentBox(items().filter(i=>!(i.t==='n'||i.t==='d')||true)),S0=SHEET;if(!b)return S0.slice();const m=80;return[Math.min(S0[0],b[0]-m),Math.min(S0[1],b[1]-m),Math.max(S0[2],b[2]+m),Math.max(S0[3],b[3]+m)]}
+function clampView(){if(!W||!H)return;const b=sheetBox(),bw=b[2]-b[0],bh=b[3]-b[1],top=70,bot=90,side=40;
+  const zmin=Math.min((W-side*2)/bw,(H-top-bot)/bh);if(view.z<zmin){const cx=W/2,cy=(top+H-bot)/2,wx=(cx-view.x)/view.z,wy=(cy-view.y)/view.z;view.z=zmin;view.x=cx-wx*zmin;view.y=cy-wy*zmin}
+  const z=view.z,cl=(v,a,c)=>{const lo=Math.min(a,c),hi=Math.max(a,c);return Math.max(lo,Math.min(hi,v))};
+  view.x=cl(view.x,side-b[0]*z,W-side-b[2]*z);view.y=cl(view.y,top-b[1]*z,H-bot-b[3]*z)}
+function fitView(list){const b=contentBox(list||items());if(!b){view={x:W/2,y:H/2,z:1};req();return}
+  const pw=W-80-($('#panel').classList.contains('open')&&W>760?400:0),ph=H-170;const z=clamp(Math.min(pw/(b[2]-b[0]||1),ph/(b[3]-b[1]||1)),.08,2.5);
+  view={z,x:40+pw/2-(b[0]+b[2])/2*z,y:70+ph/2-(b[1]+b[3])/2*z};req();saveViewSoon()}
+
+/* ---------- geometry ---------- */
+function dSeg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=clamp(t,0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
+function dimGeo(it){const [ax,ay]=it.a,[bx,by]=it.b;const L=Math.hypot(bx-ax,by-ay)||1,ux=(bx-ax)/L,uy=(by-ay)/L,nx=-uy,ny=ux,o=it.off||0;
+  return{ux,uy,nx,ny,L,A:[ax+nx*o,ay+ny*o],B:[bx+nx*o,by+ny*o]}}
+function dimName(it){return it.lab==='other'?(it.name||''):(LN[it.lab]||'')}
+function dimText(it){const n=dimName(it),v=num(it.v)!=null?fmt(it.v):'?';return n?n+'  '+v:v}
+const dimFs=z=>Math.max(15,13/z);
+function textW(s,font){ctx.save();ctx.font=font;const w=ctx.measureText(s).width;ctx.restore();return w}
+function bbox(it){switch(it.t){
+  case's':{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const p=it.p,h=it.w*(it.hl?2.4:1);for(let i=0;i<p.length;i+=3){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1])}return[x0-h,y0-h,x1+h,y1+h]}
+  case'l':return[Math.min(it.a[0],it.b[0])-it.w,Math.min(it.a[1],it.b[1])-it.w,Math.max(it.a[0],it.b[0])+it.w,Math.max(it.a[1],it.b[1])+it.w];
+  case'pl':{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const p=it.p;for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1])}return[x0,y0,x1,y1]}
+  case'd':{const g=dimGeo(it),xs=[it.a[0],it.b[0],g.A[0],g.B[0]],ys=[it.a[1],it.b[1],g.A[1],g.B[1]],f=16;return[Math.min(...xs)-f,Math.min(...ys)-f,Math.max(...xs)+f,Math.max(...ys)+f]}
+  case'x':{const ls=it.s.split('\n');const w=Math.max(...ls.map(l=>textW(l,`500 ${it.z}px Barlow`)));return[it.at[0],it.at[1],it.at[0]+w,it.at[1]+ls.length*it.z*1.25]}
+  case'i':return[it.at[0],it.at[1],it.at[0]+it.w,it.at[1]+it.h];
+  case'n':{const B=noteBox(it,view.z);return[Math.min(it.a[0],B[0]),Math.min(it.a[1],B[1]),Math.max(it.a[0],B[0]+B[2]),Math.max(it.a[1],B[1]+B[3])]}
+  case'c':return[it.cx-it.rx-it.w,it.cy-it.ry-it.w,it.cx+it.rx+it.w,it.cy+it.ry+it.w]}}
+function hitItem(it,x,y,tol){switch(it.t){
+  case's':{const p=it.p,t=tol+it.w*(it.hl?2:.6);if(p.length===3)return Math.hypot(x-p[0],y-p[1])<t;
+    const b=bbox(it);if(x<b[0]-tol||x>b[2]+tol||y<b[1]-tol||y>b[3]+tol)return false;
+    for(let i=3;i<p.length;i+=3)if(dSeg(x,y,p[i-3],p[i-2],p[i],p[i+1])<t)return true;return false}
+  case'l':return dSeg(x,y,it.a[0],it.a[1],it.b[0],it.b[1])<tol+it.w/2;
+  case'pl':{const p=it.p;for(let i=2;i<p.length;i+=2)if(dSeg(x,y,p[i-2],p[i-1],p[i],p[i+1])<tol+1)return true;return false}
+  case'd':{const g=dimGeo(it);if(dSeg(x,y,...g.A,...g.B)<tol)return true;const mx=(g.A[0]+g.B[0])/2,my=(g.A[1]+g.B[1])/2,fs=dimFs(view.z);
+    const hw=textW(dimText(it),`600 ${fs}px "Barlow Condensed"`)/2+6;const dx=x-mx,dy=y-my,u=dx*g.ux+dy*g.uy,v=dx*g.nx+dy*g.ny;return Math.abs(u)<hw&&Math.abs(v)<fs*.8}
+  case'x':case'i':{const b=bbox(it);return x>b[0]-tol&&x<b[2]+tol&&y>b[1]-tol&&y<b[3]+tol}
+  case'n':{if(dSeg(x,y,...it.a,...it.b)<tol)return true;const B=noteBox(it,view.z);return x>B[0]-tol&&x<B[0]+B[2]+tol&&y>B[1]-tol&&y<B[1]+B[3]+tol}
+  case'c':{const r=Math.hypot((x-it.cx)/it.rx,(y-it.cy)/it.ry);return Math.abs(r-1)*Math.min(it.rx,it.ry)<tol+it.w}}}
+function tickAt(w){for(const it of items()){if(!it.lock||it.t!=='x')continue;const b=bbox(it);if(w[0]<b[0]-6||w[0]>b[2]+6||w[1]<b[1]||w[1]>b[3])continue;
+  const L=it.s.split('\n'),i=Math.floor((w[1]-it.at[1])/(it.z*1.25));if(it.tb){if(L[i]){editTb(it,i);return true}return false}if(!L[i]||!/^[☐☑]/.test(L[i]))return false;pushUndo();L[i]=(L[i][0]==='☐'?'☑':'☐')+L[i].slice(1);it.s=L.join('\n');changed();return true}return false}
+function hitAny(x,y,tol,noImg){const L=items().filter(i=>!i.lock);for(let i=L.length-1;i>=0;i--)if(L[i].t!=='i'&&hitItem(L[i],x,y,tol))return L[i];
+  if(!noImg)for(let i=L.length-1;i>=0;i--)if(L[i].t==='i'&&hitItem(L[i],x,y,tol))return L[i];return null}
+function moveItem(it,dx,dy){const m=p=>{p[0]+=dx;p[1]+=dy};
+  if(it.t==='s'){for(let i=0;i<it.p.length;i+=3){it.p[i]+=dx;it.p[i+1]+=dy}cache.delete(it)}
+  else if(it.t==='pl'){for(let i=0;i<it.p.length;i+=2){it.p[i]+=dx;it.p[i+1]+=dy}}
+  else if(it.t==='l'||it.t==='d'||it.t==='n'){m(it.a);m(it.b)}else if(it.t==='c'){it.cx+=dx;it.cy+=dy}else m(it.at)}
+function snapAng(a,b,deg){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),an=Math.atan2(dy,dx),st=Math.PI/4,s=Math.round(an/st)*st;
+  return Math.abs(an-s)<deg*Math.PI/180?[a[0]+Math.cos(s)*L,a[1]+Math.sin(s)*L]:b}
+function snapPt(w,tol,skip){let best=null,bd=tol;for(const it of items()){if(it===skip)continue;let ps=[];
+  if(it.t==='l'||it.t==='d')ps=[it.a,it.b];else if(it.t==='pl')for(let i=0;i<it.p.length;i+=2)ps.push([it.p[i],it.p[i+1]]);
+  for(const p of ps){const d=Math.hypot(p[0]-w[0],p[1]-w[1]);if(d<bd){bd=d;best=[p[0],p[1]]}}}return best}
+
+/* ---------- point notes and dotted lines ---------- */
+let dotted=ls.get('stair-dot')==='1';
+function noteBox(it,z){const fs=dimFs(z),pad=6/z,lh=fs*1.2,L=(it.s||'?').split('\n');const tw=Math.max(...L.map(l=>textW(l,`600 ${fs}px "Barlow Condensed"`)));
+  const bw=tw+pad*2,bh=L.length*lh+pad*1.2,right=it.b[0]>=it.a[0];return[right?it.b[0]:it.b[0]-bw,it.b[1]-bh/2,bw,bh,fs,pad,lh,L]}
+function drawNote(c,it,T,z){const col=T.dim,lw=1.5/z,[ax,ay]=it.a,[bx,by]=it.b,[x0,y0,bw,bh,fs,pad,lh,L]=noteBox(it,z);c.save();
+  c.strokeStyle=col;c.fillStyle=col;c.lineWidth=lw;c.lineCap='round';c.beginPath();c.moveTo(bx,by);c.lineTo(ax,ay);c.stroke();
+  const d=Math.hypot(bx-ax,by-ay)||1,ux=(bx-ax)/d,uy=(by-ay)/d,h=11/z;c.beginPath();c.moveTo(ax,ay);c.lineTo(ax+ux*h-uy*h*.38,ay+uy*h+ux*h*.38);c.lineTo(ax+ux*h+uy*h*.38,ay+uy*h-ux*h*.38);c.closePath();c.fill();
+  c.fillStyle=T.paper;c.beginPath();if(c.roundRect)c.roundRect(x0,y0,bw,bh,4/z);else c.rect(x0,y0,bw,bh);c.fill();if(!it.s)c.setLineDash([3/z,3/z]);c.stroke();c.setLineDash([]);
+  c.fillStyle=col;c.font=`600 ${fs}px "Barlow Condensed"`;c.textBaseline='top';c.textAlign='left';L.forEach((l,i)=>c.fillText(l,x0+pad,y0+pad*.6+i*lh+fs*.05));c.restore()}
+function editNote(it,fresh){editing={it,note:true,fresh};$('#txtModal h3').textContent='Note';$('#txtSize').style.display='none';$('#txtVal').value=it.s||'';$('#txtDel').style.display='';
+  openModal($('#txtModal'));setTimeout(()=>$('#txtVal').focus(),60)}
+function renderDot(){const b=$('#bDot');if(b)b.classList.toggle('on',dotted);const d=$('#dotState');if(d)d.textContent=dotted?'On':'Off'}
+$('#bDot').onclick=()=>{dotted=!dotted;ls.set('stair-dot',dotted?'1':'0');renderDot();toast(dotted?'Dotted lines on':'Solid lines')};
+renderDot();
+
+/* ---------- pencil modes ---------- */
+let penMode=['free','ortho','shape'].includes(ls.get('stair-penmode'))?ls.get('stair-penmode'):'free';
+function strokePts(it){const p=it.p,o=[];for(let i=0;i<p.length;i+=3)o.push([p[i],p[i+1]]);return o}
+function rdp(P,eps){if(P.length<3)return P.slice();let dm=0,ix=0;const a=P[0],b=P[P.length-1];for(let i=1;i<P.length-1;i++){const d=dSeg(P[i][0],P[i][1],a[0],a[1],b[0],b[1]);if(d>dm){dm=d;ix=i}}
+  if(dm>eps){const l=rdp(P.slice(0,ix+1),eps),r=rdp(P.slice(ix),eps);return l.slice(0,-1).concat(r)}return[a,b]}
+function orthoPts(P,z){if(P.length<2)return[];const s0=snapPt(P[0],14/z);const V=rdp(P,10/z);const out=[(s0||V[0]).slice()];
+  for(let i=1;i<V.length;i++){const pr=out[out.length-1],q=V[i],dx=q[0]-pr[0],dy=q[1]-pr[1];if(Math.hypot(dx,dy)<8/z)continue;
+    const n=Math.abs(dx)>=Math.abs(dy)?[q[0],pr[1]]:[pr[0],q[1]];
+    if(out.length>=2){const pp=out[out.length-2];if((pp[1]===pr[1])===(n[1]===pr[1])){out[out.length-1]=n;continue}}out.push(n)}
+  if(out.length>=4){const f=out[0],l=out[out.length-1],pl=out[out.length-2];if(Math.hypot(f[0]-l[0],f[1]-l[1])<28/z){
+    if(pl[1]===l[1])out[out.length-1]=[f[0],pl[1]];else out[out.length-1]=[pl[0],f[1]];const e=out[out.length-1];if(e[0]!==f[0]||e[1]!==f[1])out.push([f[0],f[1]])}}
+  else if(out.length>=2){const e=snapPt(out[out.length-1],14/z);if(e){const pl=out[out.length-2],l=out[out.length-1];if(pl[1]===l[1])l[0]=e[0];else l[1]=e[1]}}
+  return out.length>=2?out:[]}
+function recognize(P,z,it){const n=P.length;if(n<3)return null;const o={c:it.c,w:it.w,dot:it.dot},a=P[0],b=P[n-1],chord=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,L=0;for(let i=0;i<n;i++){const p=P[i];x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);if(i)L+=Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1])}
+  const size=Math.max(x1-x0,y1-y0);if(size*z<10)return null;
+  let dev=0;for(const p of P)dev=Math.max(dev,dSeg(p[0],p[1],a[0],a[1],b[0],b[1]));
+  if(dev<Math.max(5/z,chord*.07)){const sa=snapPt(a,14/z)||a,sb=snapPt(b,14/z)||snapAng(sa,b,5);return[Ln(sa,sb,o)]}
+  const closed=chord<Math.max(22/z,size*.25)&&L>size*1.8;
+  if(closed){const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2;let m=0,m2=0;for(const p of P){const r=Math.hypot((p[0]-cx)/(rx||1),(p[1]-cy)/(ry||1));m+=r;m2+=r*r}m/=n;const sd=Math.sqrt(Math.max(0,m2/n-m*m));
+    let V=rdp(P,size*.09);if(V.length>2&&Math.hypot(V[0][0]-V[V.length-1][0],V[0][1]-V[V.length-1][1])<size*.3)V=V.slice(0,-1);
+    const ell=()=>{const r=(rx+ry)/2;return Math.abs(rx-ry)/Math.max(rx,ry)<.15?{t:'c',id:rid(),cx,cy,rx:r,ry:r,...o}:{t:'c',id:rid(),cx,cy,rx,ry,...o}};
+    if(sd<.075&&V.length>=5)return[ell()];
+    if(V.length===4){const ang=V.map((p,i)=>{const q=V[(i+1)%4];return Math.atan2(q[1]-p[1],q[0]-p[0])});
+      const axis=ang.every(t=>{const h=Math.PI/2,d=((t%h)+h)%h;return d<.17||d>h-.17});
+      if(axis)return[Ln([x0,y0],[x1,y0],o),Ln([x1,y0],[x1,y1],o),Ln([x1,y1],[x0,y1],o),Ln([x0,y1],[x0,y0],o)];
+      return V.map((p,i)=>Ln(p,V[(i+1)%4],o))}
+    if(V.length===3)return V.map((p,i)=>Ln(p,V[(i+1)%3],o));
+    if(sd<.12)return[ell()]}
+  const V=rdp(P,10/z);if(V.length>8)return null;const out=[];let prev=snapPt(V[0],14/z)||V[0];
+  for(let i=1;i<V.length;i++){const q=i===V.length-1?(snapPt(V[i],14/z)||snapAng(prev,V[i],5)):snapAng(prev,V[i],5);out.push(Ln(prev,q,o));prev=q}return out}
+function renderPenModes(){$$('[data-pm]').forEach(b=>b.classList.toggle('on',tool==='pen'&&b.dataset.pm===penMode))}
+$('#penModes').addEventListener('click',e=>{const m=e.target.closest('[data-pm]')?.dataset.pm;if(!m)return;penMode=m;ls.set('stair-penmode',m);renderPenModes();if(tool!=='pen')setTool('pen');
+  toast(m==='ortho'?'90° pencil: strokes become straight horizontal and vertical lines':m==='shape'?'Shape pencil: rough lines, circles, rectangles and triangles get tidied up':'Free pencil: draws exactly what you draw')});
+
+/* ---------- drawing ---------- */
+function strokePath(it){let c=cache.get(it);if(c)return c;const p=it.p,n=p.length/3,w=it.w;const body=new Path2D(),caps=new Path2D();
+  if(it.hl||it.dot){body.moveTo(p[0],p[1]);for(let i=3;i<p.length;i+=3)body.lineTo(p[i],p[i+1]);if(n===1)body.lineTo(p[0]+.01,p[1]);c={body,hl:!!it.hl,poly:true};cache.set(it,c);return c}
+  const P=[];for(let i=0;i<n;i++){if(i===0||i===n-1){P.push([p[i*3],p[i*3+1],p[i*3+2]]);continue}const a=i-1,b=i+1;
+    P.push([(p[a*3]+2*p[i*3]+p[b*3])/4,(p[a*3+1]+2*p[i*3+1]+p[b*3+1])/4,p[i*3+2]])}
+  const hw=pr=>Math.max(.3,w*(.3+.9*pr)/2);
+  const cap=(q)=>{const r=hw(q[2]);caps.moveTo(q[0]+r,q[1]);caps.arc(q[0],q[1],r,0,Math.PI*2)};
+  cap(P[0]);if(n>1){cap(P[n-1]);const Lp=[],Rp=[];
+    for(let i=0;i<n;i++){const a=P[Math.max(0,i-1)],b=P[Math.min(n-1,i+1)];const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,h=hw(P[i][2]);
+      Lp.push([P[i][0]-dy/d*h,P[i][1]+dx/d*h]);Rp.push([P[i][0]+dy/d*h,P[i][1]-dx/d*h])}
+    body.moveTo(...Lp[0]);for(let i=1;i<n;i++)body.lineTo(...Lp[i]);for(let i=n-1;i>=0;i--)body.lineTo(...Rp[i]);body.closePath()}
+  c={body,caps};cache.set(it,c);return c}
+function getImg(k){return imgs.get(job.id+k)}
+function drawItem(c,it,T,z){
+  if(it.t==='s'){const P=strokePath(it),col=colr(it.c,T);
+    if(P.poly){c.save();if(P.hl)c.globalAlpha=.38;c.strokeStyle=col;c.lineWidth=P.hl?it.w*4.4:it.w*1.3;c.lineCap='round';c.lineJoin='round';if(it.dot)c.setLineDash([0.01,Math.max(it.w*2.8,5)]);c.stroke(P.body);c.restore()}
+    else{c.fillStyle=col;c.fill(P.body);c.fill(P.caps)}}
+  else if(it.t==='l'){c.save();if(it.hl)c.globalAlpha=.38;c.strokeStyle=colr(it.c,T);c.lineWidth=it.hl?it.w*4.4:it.w;c.lineCap='round';if(it.dash)c.setLineDash([8,6]);if(it.dot){c.lineWidth=it.w*1.3;c.setLineDash([0.01,Math.max(it.w*2.8,5)]);}c.beginPath();c.moveTo(...it.a);c.lineTo(...it.b);c.stroke();c.restore()}
+  else if(it.t==='pl'){c.save();c.strokeStyle=colr(it.c,T);c.lineWidth=it.w;c.lineJoin='miter';c.beginPath();c.moveTo(it.p[0],it.p[1]);for(let i=2;i<it.p.length;i+=2)c.lineTo(it.p[i],it.p[i+1]);c.stroke();c.restore()}
+  else if(it.t==='d')drawDim(c,it,T,z);
+  else if(it.t==='n')drawNote(c,it,T,z);
+  else if(it.t==='x'){c.fillStyle=colr(it.c,T);c.font=`500 ${it.z}px Barlow`;c.textBaseline='top';it.s.split('\n').forEach((l,i)=>c.fillText(l,it.at[0],it.at[1]+i*it.z*1.25))}
+  else if(it.t==='c'){c.save();c.strokeStyle=colr(it.c,T);c.lineWidth=it.w;c.lineCap='round';if(it.dot){c.lineWidth=it.w*1.3;c.setLineDash([0.01,Math.max(it.w*2.8,5)]);}c.beginPath();c.ellipse(it.cx,it.cy,it.rx,it.ry,0,0,Math.PI*2);c.stroke();c.restore()}
+  else if(it.t==='i'){const im=getImg(it.k);if(im&&im.complete&&im.naturalWidth)c.drawImage(im,it.at[0],it.at[1],it.w,it.h);else{c.fillStyle='rgba(128,128,128,.15)';c.fillRect(it.at[0],it.at[1],it.w,it.h)}}}
+function drawDim(c,it,T,z){const g=dimGeo(it),col=T.dim,lw=1.5/z,miss=num(it.v)==null;c.save();c.strokeStyle=col;c.fillStyle=col;c.lineWidth=lw;c.lineCap='round';c.beginPath();
+  const o=it.off||0,s=Math.sign(o);if(Math.abs(o)>3/z)for(const [p,q] of [[it.a,g.A],[it.b,g.B]]){c.moveTo(p[0]+g.nx*s*3/z,p[1]+g.ny*s*3/z);c.lineTo(q[0]+g.nx*s*6/z,q[1]+g.ny*s*6/z)}
+  c.moveTo(...g.A);c.lineTo(...g.B);const t=7/z,tx=(g.ux+g.nx)*t/1.414,ty=(g.uy+g.ny)*t/1.414;
+  for(const P of [g.A,g.B]){c.moveTo(P[0]-tx,P[1]-ty);c.lineTo(P[0]+tx,P[1]+ty)}c.lineWidth=lw;c.stroke();
+  c.lineWidth=2.6/z;c.beginPath();for(const P of [g.A,g.B]){c.moveTo(P[0]-tx*.7,P[1]-ty*.7);c.lineTo(P[0]+tx*.7,P[1]+ty*.7)}c.stroke();
+  const txt=dimText(it),fs=dimFs(z);c.font=`600 ${fs}px "Barlow Condensed"`;const tw=c.measureText(txt).width;
+  let an=Math.atan2(g.uy,g.ux);if(an>Math.PI/2+.01||an<=-Math.PI/2+.01)an+=Math.PI;
+  c.translate((g.A[0]+g.B[0])/2,(g.A[1]+g.B[1])/2);c.rotate(an);
+  const pw=tw+10/z*1.2,ph=fs*1.25;c.fillStyle=T.paper;c.beginPath();c.roundRect?c.roundRect(-pw/2,-ph/2,pw,ph,ph/2):c.rect(-pw/2,-ph/2,pw,ph);c.fill();
+  if(miss){c.setLineDash([3/z,3/z]);c.lineWidth=1.2/z;c.stroke()}
+  c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(txt,0,fs*.04);c.restore()}
+function drawGrid(T){const z=view.z;let st=25;while(st*z<14)st*=5;const maj=st*5;
+  const [x0,y0]=toW(0,0),[x1,y1]=toW(W,H);ctx.lineWidth=1;
+  for(const [s,colr] of [[st,T.grid],[maj,T.gridM]]){if(s*z<6)continue;ctx.strokeStyle=colr;ctx.beginPath();
+    for(let x=Math.floor(x0/s)*s;x<=x1;x+=s){const sx=Math.round(x*z+view.x)+.5;ctx.moveTo(sx,0);ctx.lineTo(sx,H)}
+    for(let y=Math.floor(y0/s)*s;y<=y1;y+=s){const sy=Math.round(y*z+view.y)+.5;ctx.moveTo(0,sy);ctx.lineTo(W,sy)}ctx.stroke()}}
+function handles(){if(sel.size!==1)return[];const it=items().find(i=>sel.has(i.id));if(!it)return[];
+  if(it.t==='l'||it.t==='n')return[{it,k:'a',p:it.a},{it,k:'b',p:it.b}];
+  if(it.t==='d'){const g=dimGeo(it);return[{it,k:'a',p:it.a},{it,k:'b',p:it.b},{it,k:'off',p:[(g.A[0]+g.B[0])/2+g.ux*0+g.nx*0,(g.A[1]+g.B[1])/2],sq:1}]}
+  if(it.t==='i')return[{it,k:'corner',p:[it.at[0]+it.w,it.at[1]+it.h]}];return[]}
+function handleAt(sx,sy,r){for(const h of handles()){const [hx,hy]=toS(...h.p);if(h.sq){const g=dimGeo(h.it);const off=[hx+g.nx*22,hy+g.ny*22];if(Math.hypot(sx-off[0],sy-off[1])<r)return h;continue}if(Math.hypot(sx-hx,sy-hy)<r)return h}return null}
+function draw(){need=false;clampView();const T=TT();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=T.out;ctx.fillRect(0,0,W,H);
+  {const b=sheetBox(),[x0,y0]=toS(b[0],b[1]),[x1,y1]=toS(b[2],b[3]);ctx.save();ctx.shadowColor='rgba(0,0,0,.18)';ctx.shadowBlur=18;ctx.fillStyle=T.paper;ctx.fillRect(x0,y0,x1-x0,y1-y0);ctx.restore();
+   ctx.save();ctx.beginPath();ctx.rect(x0,y0,x1-x0,y1-y0);ctx.clip();drawGrid(T);ctx.restore()}
+  ctx.setTransform(dpr*view.z,0,0,dpr*view.z,dpr*view.x,dpr*view.y);const z=view.z;
+  const mv=act&&act.type==='move'&&act.moved?act:null;const L=items();
+  for(const pass of [0,1])for(const it of L){if((it.t==='i')!==(pass===0))continue;
+    if(mv&&sel.has(it.id)){ctx.save();ctx.translate(mv.dx,mv.dy);drawItem(ctx,it,T,z);ctx.restore()}else drawItem(ctx,it,T,z)}
+  if(act){if(act.type==='draw'){if(act.straight)drawItem(ctx,{t:'l',a:act.la,b:act.lb,c:act.it.c,w:act.it.w,hl:act.it.hl},T,z);else if(act.mode==='ortho'){const O=orthoPts(strokePts(act.it),z);for(let i=1;i<O.length;i++)drawItem(ctx,{t:'l',a:O[i-1],b:O[i],c:act.it.c,w:act.it.w,dot:act.it.dot},T,z);ctx.save();ctx.globalAlpha=.18;cache.delete(act.it);drawItem(ctx,act.it,T,z);ctx.restore()}else{cache.delete(act.it);drawItem(ctx,act.it,T,z)}}
+    if(act.type==='line'&&act.b)drawItem(ctx,{t:'l',a:act.a,b:act.b,c:color,w:SIZES[size],dot:act.dot},T,z);
+    if(act.type==='note'&&act.b)drawNote(ctx,{a:act.a,b:act.b,s:'…'},T,z);
+    if(act.type==='rect'&&act.b){const [x0,y0]=act.a,[x1,y1]=act.b;for(const [p,q] of [[[x0,y0],[x1,y0]],[[x1,y0],[x1,y1]],[[x1,y1],[x0,y1]],[[x0,y1],[x0,y0]]])drawItem(ctx,{t:'l',a:p,b:q,c:color,w:SIZES[size],dot:dotted},T,z)}
+    if(act.type==='dim'&&act.b)drawDim(ctx,{a:act.a,b:act.b,off:0,lab:presetLab||'',v:''},T,z)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(act&&act.type==='marquee'&&act.cur){const [ax,ay]=act.s0,[bx,by]=act.cur;ctx.strokeStyle=T.sel;ctx.setLineDash([5,4]);ctx.lineWidth=1.2;ctx.fillStyle=T.dark?'rgba(110,162,255,.1)':'rgba(29,95,209,.07)';ctx.fillRect(ax,ay,bx-ax,by-ay);ctx.strokeRect(ax,ay,bx-ax,by-ay);ctx.setLineDash([])}
+  if(act&&act.type==='erase'&&act.cur){ctx.strokeStyle=T.ink;ctx.lineWidth=1;ctx.beginPath();ctx.arc(...act.cur,act.r,0,7);ctx.stroke()}
+  let sb=null;if(sel.size){ctx.strokeStyle=T.sel;ctx.lineWidth=1.2;ctx.setLineDash([5,4]);
+    for(const it of L){if(!sel.has(it.id))continue;const b=bbox(it),d=mv?[mv.dx,mv.dy]:[0,0];const [x0,y0]=toS(b[0]+d[0],b[1]+d[1]),[x1,y1]=toS(b[2]+d[0],b[3]+d[1]);
+      ctx.strokeRect(x0-4,y0-4,x1-x0+8,y1-y0+8);sb=sb?[Math.min(sb[0],x0),Math.min(sb[1],y0),Math.max(sb[2],x1),Math.max(sb[3],y1)]:[x0,y0,x1,y1]}
+    ctx.setLineDash([]);if(!mv)for(const h of handles()){let [hx,hy]=toS(...h.p);ctx.fillStyle=T.paper;ctx.strokeStyle=T.sel;ctx.lineWidth=2;ctx.beginPath();
+      if(h.sq){const g=dimGeo(h.it);hx+=g.nx*22;hy+=g.ny*22;ctx.rect(hx-6,hy-6,12,12)}else ctx.arc(hx,hy,7,0,7);ctx.fill();ctx.stroke()}}
+  placeSelBar(sb,mv);$('#zFit').textContent=Math.round(view.z*100)+'%'}
+
+/* ---------- history ---------- */
+function snap(){return JSON.stringify(job.items)}
+function pushUndo(){past.push(snap());if(past.length>100)past.shift();future=[];refreshTop()}
+function changed(){markDirty();req();refreshTop();renderPanel()}
+function undo(){if(!past.length)return;future.push(snap());job.items=JSON.parse(past.pop());sel.clear();changed();toast('Undo')}
+function redo(){if(!future.length)return;past.push(snap());job.items=JSON.parse(future.pop());sel.clear();changed();toast('Redo')}
+
+/* ---------- pointer input ---------- */
+let act=null;const pts=new Map();
+const sp=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+let holdT=null;
+function setPencilOnly(v){pencilOnly=v;$('#bPencil').classList.toggle('on',v);$('#pencilLbl').textContent=v?'Pencil only':'Finger draws';ls.set('stair-pencil',v?'1':'0')}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();closePops();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  const s=sp(e),pt={id:e.pointerId,type:e.pointerType,x:s[0],y:s[1]};
+  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;if(!pencilOnly){setPencilOnly(true);toast('Apple Pencil found. Pencil draws, fingers move and zoom.')}}
+    if(act&&(act.finger||act.type==='pinch')){act=null;pts.clear()}}
+  if(e.pointerType==='touch'){if(act&&!act.finger&&act.type!=='pinch')return;pts.set(e.pointerId,pt);
+    if(pts.size===2){if(act&&act.finger&&act.type==='draw'){act=null}else if(act&&act.type==='finger'&&act.moved){}startPinch();return}
+    if(pts.size>=3){if(act&&act.type==='pinch')act.three=true;return}
+    if(act)return;if(pencilOnly||tool==='hand')startFinger(pt);else startTool(pt,e,true);return}
+  if(act)return;
+  if(e.pointerType==='mouse'&&(e.button===1||spaceDown)){act={type:'pan',id:e.pointerId,last:s};return}
+  if(e.pointerType==='mouse'&&e.button!==0)return;startTool(pt,e,false)});
+function startPinch(){const [a,b]=[...pts.values()];act={type:'pinch',ids:[a.id,b.id],a0:[a.x,a.y],b0:[b.x,b.y],v0:{...view},t0:performance.now(),moved:0,three:false}}
+function doPinch(){const a=pts.get(act.ids[0]),b=pts.get(act.ids[1]);if(!a||!b)return;
+  const m0=[(act.a0[0]+act.b0[0])/2,(act.a0[1]+act.b0[1])/2],m1=[(a.x+b.x)/2,(a.y+b.y)/2],d0=Math.hypot(act.a0[0]-act.b0[0],act.a0[1]-act.b0[1])||1,d1=Math.hypot(a.x-b.x,a.y-b.y);
+  const v0=act.v0,z=clamp(v0.z*d1/d0,.08,8),wx=(m0[0]-v0.x)/v0.z,wy=(m0[1]-v0.y)/v0.z;view={z,x:m1[0]-wx*z,y:m1[1]-wy*z};
+  act.moved=Math.max(act.moved,Math.abs(d1-d0)+Math.hypot(m1[0]-m0[0],m1[1]-m0[1]));req()}
+function startFinger(pt){const hd=handleAt(pt.x,pt.y,26);if(hd){act={type:'handle',finger:true,id:pt.id,hd,pushed:false};return}
+  const w=toW(pt.x,pt.y);act={type:'finger',finger:true,id:pt.id,s0:[pt.x,pt.y],last:[pt.x,pt.y],w0:w,hit:hitAny(...w,16/view.z),moved:false}}
+function startTool(pt,e,finger){const s=[pt.x,pt.y],w=toW(...s),z=view.z;
+  if(tool!=='select')sel.clear();
+  if(tool==='pen'||tool==='marker'){const pr=pt.type==='pen'?Math.max(.08,e.pressure||.5):.55;
+    act={type:'draw',mode:tool==='pen'?penMode:'free',id:pt.id,finger,it:{t:'s',id:rid(),c:color,w:SIZES[size],hl:tool==='marker',dot:tool==='pen'&&dotted||undefined,p:[+w[0].toFixed(1),+w[1].toFixed(1),+pr.toFixed(2)]},hp:s,len:0};armHold();req();return}
+  if(tool==='eraser'||tool==='trim'){act={type:'erase',part:tool==='trim',id:pt.id,finger,cur:s,last:s,r:tool==='trim'?10:12,pushed:false};eraseAt(s);return}
+  if(tool==='dim'){const sa=snapPt(w,14/z),a=sa||w;act={type:'dim',id:pt.id,finger,a,b:null,sa:!!sa};return}
+  if(tool==='note'){const a=snapPt(w,14/z)||w;act={type:'note',id:pt.id,finger,a,b:null};return}
+  if(tool==='line'||tool==='rect'||tool==='dline'){const a=snapPt(w,14/z)||w;act={type:tool==='dline'?'line':tool,dot:tool==='dline',id:pt.id,finger,a,b:null};return}
+  if(tool==='text'){act={type:'text',id:pt.id,finger,w};return}
+  if(tool==='hand'){act={type:'pan',id:pt.id,finger,last:s};return}
+  // select
+  const hd=handleAt(...s,finger?26:16);if(hd){act={type:'handle',id:pt.id,finger,hd,pushed:false};return}
+  const h=hitAny(...w,(finger?16:9)/z);
+  if(h){const was=sel.has(h.id);if(!was){if(!e.shiftKey)sel.clear();sel.add(h.id)}act={type:'move',id:pt.id,finger,s0:s,dx:0,dy:0,moved:false,tapped:h,was};req();return}
+  if(!e.shiftKey)sel.clear();if(finger){act={type:'pan',id:pt.id,finger,last:s,tapClear:true};req();return}
+  act={type:'marquee',id:pt.id,s0:s,cur:null};req()}
+function armHold(){clearTimeout(holdT);holdT=setTimeout(()=>{if(act&&act.type==='draw'&&!act.straight&&act.len*view.z>28){const p=act.it.p;
+  act.straight=true;act.la=[p[0],p[1]];act.lb=snapAng(act.la,[p[p.length-3],p[p.length-2]],5);req()}},520)}
+function segCircle(a,b,c,r){const dx=b[0]-a[0],dy=b[1]-a[1],fx=a[0]-c[0],fy=a[1]-c[1],A=dx*dx+dy*dy;if(!A)return Math.hypot(fx,fy)<r?[0,1]:null;
+  const B=2*(fx*dx+fy*dy),C=fx*fx+fy*fy-r*r,D=B*B-4*A*C;if(D<=0)return null;const q=Math.sqrt(D),t0=(-B-q)/(2*A),t1=(-B+q)/(2*A);if(t1<0||t0>1)return null;return[Math.max(0,t0),Math.min(1,t1)]}
+function trimAt(w,r){const L=job.items,out=[];let hit=false;const lp=(a,b,t)=>[+(a[0]+(b[0]-a[0])*t).toFixed(1),+(a[1]+(b[1]-a[1])*t).toFixed(1)];
+  const keep=(it)=>{const{id,t,a,b,p,cx,cy,rx,ry,...rest}=it;return rest};
+  for(const it of L){if(it.lock){out.push(it);continue}
+    if(it.t==='c'){if(!hitItem(it,...w,r)){out.push(it);continue}const N=72,pts=[];for(let i=0;i<=N;i++){const a=i/N*Math.PI*2;pts.push([it.cx+it.rx*Math.cos(a),it.cy+it.ry*Math.sin(a)])}
+      const segs=[];for(let i=1;i<pts.length;i++)segs.push({t:'l',id:rid(),a:pts[i-1],b:pts[i],...keep(it)});hit=true;for(const sg of segs)out.push(...cutLine(sg));continue}
+    if(it.t==='pl'){if(!hitItem(it,...w,r)){out.push(it);continue}hit=true;for(let i=2;i<it.p.length;i+=2)out.push(...cutLine({t:'l',id:rid(),a:[it.p[i-2],it.p[i-1]],b:[it.p[i],it.p[i+1]],...keep(it)}));continue}
+    if(it.t==='l'){const r2=cutLine(it);if(r2.length!==1||r2[0]!==it)hit=true;out.push(...r2);continue}
+    if(it.t==='s'){const rr=r+it.w*(it.hl?2.2:.5),p=it.p,runs=[];let cur=[],any=false;
+      for(let i=0;i<p.length;i+=3){if(Math.hypot(p[i]-w[0],p[i+1]-w[1])<rr){any=true;if(cur.length)runs.push(cur);cur=[]}else cur.push(p[i],p[i+1],p[i+2])}
+      if(!any){out.push(it);continue}hit=true;if(cur.length)runs.push(cur);for(const q of runs)if(q.length>=6)out.push({...it,id:rid(),p:q});cache.delete(it);continue}
+    out.push(it)}
+  function cutLine(it){const iv=segCircle(it.a,it.b,w,r+it.w/2);if(!iv)return[it];const res=[],len=Math.hypot(it.b[0]-it.a[0],it.b[1]-it.a[1]),min=2/view.z;
+    if(iv[0]*len>min)res.push({...it,id:rid(),a:it.a.slice(),b:lp(it.a,it.b,iv[0])});if((1-iv[1])*len>min)res.push({...it,id:rid(),a:lp(it.a,it.b,iv[1]),b:it.b.slice()});return res}
+  if(hit){if(!act.pushed){pushUndo();act.pushed=true}job.items=out;sel.clear()}}
+function eraseAt(s){if(act.part){const a=act.last||s,d=Math.hypot(s[0]-a[0],s[1]-a[1]),n=Math.max(1,Math.ceil(d/(act.r*.6)));
+    for(let i=1;i<=n;i++)trimAt(toW(a[0]+(s[0]-a[0])*i/n,a[1]+(s[1]-a[1])*i/n),act.r/view.z);act.last=s;req();return}
+  const w=toW(...s),r=act.r/view.z;const L=items();for(let i=L.length-1;i>=0;i--){const it=L[i];if(it.t==='i'||it.lock)continue;if(hitItem(it,...w,r)){if(!act.pushed){pushUndo();act.pushed=true}L.splice(i,1);sel.delete(it.id)}}req()}
+cv.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'&&pts.has(e.pointerId)){const p=pts.get(e.pointerId),s=sp(e);p.x=s[0];p.y=s[1];if(act&&act.type==='pinch'){doPinch();return}}
+  if(!act||act.id!==e.pointerId)return;e.preventDefault();const s=sp(e),z=view.z;
+  switch(act.type){
+  case'pan':view.x+=s[0]-act.last[0];view.y+=s[1]-act.last[1];act.last=s;act.panned=true;req();break;
+  case'finger':{if(!act.moved&&Math.hypot(s[0]-act.s0[0],s[1]-act.s0[1])>8){act.moved=true;
+      if(act.hit&&sel.has(act.hit.id)){act.type='move';act.s0=act.last;act.dx=0;act.dy=0;act.moved=false}}
+    if(act.type==='finger'&&act.moved){view.x+=s[0]-act.last[0];view.y+=s[1]-act.last[1];req()}
+    if(act.type==='move'){act.moved=true;act.dx=(s[0]-act.s0[0])/z;act.dy=(s[1]-act.s0[1])/z;req()}act.last=s;break}
+  case'draw':{const evs=(e.getCoalescedEvents&&e.getCoalescedEvents().length)?e.getCoalescedEvents():[e];
+    if(act.straight){const w=toW(...sp(e));act.lb=snapAng(act.la,snapPt(w,12/z,null)||w,5);req();break}
+    const p=act.it.p;for(const ev of evs){const w=toW(...sp(ev)),lx=p[p.length-3],ly=p[p.length-2],d=Math.hypot(w[0]-lx,w[1]-ly);if(d<.6/z)continue;
+      const pr=ev.pointerType==='pen'?Math.max(.08,ev.pressure||.5):.55;p.push(+w[0].toFixed(1),+w[1].toFixed(1),+pr.toFixed(2));act.len+=d}
+    if(Math.hypot(s[0]-act.hp[0],s[1]-act.hp[1])>3){act.hp=s;armHold()}req();break}
+  case'erase':act.cur=s;eraseAt(s);break;
+  case'dim':{const w=toW(...s),sb=snapPt(w,14/z);act.sb=!!sb;act.b=sb||snapAng(act.a,w,6);req();break}
+  case'note':act.b=toW(...s);req();break;
+  case'line':{const w=toW(...s);act.b=snapPt(w,14/z)||snapAng(act.a,w,6);req();break}
+  case'rect':{const w=toW(...s);let b=snapPt(w,14/z)||w;const dx=b[0]-act.a[0],dy=b[1]-act.a[1];if(Math.abs(Math.abs(dx)-Math.abs(dy))<Math.max(Math.abs(dx),Math.abs(dy))*.04)b=[act.a[0]+dx,act.a[1]+Math.sign(dy||1)*Math.abs(dx)];act.b=b;req();break}
+  case'move':if(!act.moved&&Math.hypot(s[0]-act.s0[0],s[1]-act.s0[1])<5)break;act.moved=true;act.dx=(s[0]-act.s0[0])/z;act.dy=(s[1]-act.s0[1])/z;req();break;
+  case'handle':{const w=toW(...s),h=act.hd,it=h.it;if(!act.pushed){pushUndo();act.pushed=true}
+    if(h.k==='a'||h.k==='b'){const other=h.k==='a'?it.b:it.a;const p=snapPt(w,12/z,it)||snapAng(other,w,5);it[h.k]=p}
+    else if(h.k==='off'){const g=dimGeo(it);it.off=(w[0]-it.a[0])*g.nx+(w[1]-it.a[1])*g.ny-22/z}
+    else if(h.k==='corner'){const r=it.h/it.w;it.w=Math.max(40,w[0]-it.at[0]);it.h=it.w*r}req();break}
+  case'marquee':act.cur=s;req();break}});
+function finish(cancel){const a=act;act=null;clearTimeout(holdT);if(!a)return;const z=view.z;
+  if(cancel&&a.type!=='pan'&&a.type!=='finger'){req();return}
+  switch(a.type){
+  case'draw':if(!a.straight&&a.len*z<4&&tickAt([a.it.p[0],a.it.p[1]])){req();break}pushUndo();if(a.straight){const L=Math.hypot(a.lb[0]-a.la[0],a.lb[1]-a.la[1]);if(L>2/z)job.items.push({t:'l',id:rid(),a:a.la.map(v=>+v.toFixed(1)),b:a.lb.map(v=>+v.toFixed(1)),c:a.it.c,w:a.it.w,hl:a.it.hl||undefined,dot:a.it.dot})}
+    else if(a.mode==='ortho'){const O=orthoPts(strokePts(a.it),z);if(O.length<2){changed();break}for(let i=1;i<O.length;i++)job.items.push(Ln(O[i-1].map(v=>+v.toFixed(1)),O[i].map(v=>+v.toFixed(1)),{c:a.it.c,w:a.it.w,dot:a.it.dot}))}
+    else if(a.mode==='shape'){const out=recognize(strokePts(a.it),z,a.it);job.items.push(...(out||[a.it]))}
+    else job.items.push(a.it);changed();break;
+  case'erase':if(a.pushed)changed();else req();break;
+  case'dim':{if(!a.b||Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1])*z<12){const h=hitAny(...a.a,12/z);if(h&&h.t==='d')editDim(h);req();break}
+    pushUndo();const it={t:'d',id:rid(),a:a.a.map(v=>+v.toFixed(1)),b:a.b.map(v=>+v.toFixed(1)),off:0,lab:presetLab||'',v:''};
+    if(a.sa&&a.sb){const g=dimGeo(it),m=[(it.a[0]+it.b[0])/2,(it.a[1]+it.b[1])/2],d=40/z,side=k=>{let c=0;for(let i=1;i<=4;i++)if(hitAny(m[0]+g.nx*d*i*k,m[1]+g.ny*d*i*k,3/z,true))c++;return c};it.off=(side(1)<=side(-1)?1:-1)*28/z}job.items.push(it);
+    presetLab=null;changed();editDim(it,true);break}
+  case'note':{const h0=!a.b||Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1])*z<10;if(h0){const h=hitAny(...a.a,10/z);if(h&&h.t==='n'){editNote(h);req();break}}
+    pushUndo();const it={t:'n',id:rid(),a:a.a.map(v=>+v.toFixed(1)),b:(h0?[a.a[0]+70/z,a.a[1]-50/z]:a.b).map(v=>+v.toFixed(1)),s:''};job.items.push(it);changed();editNote(it,true);break}
+  case'line':if(a.b&&Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1])*z>6){pushUndo();job.items.push({t:'l',id:rid(),a:a.a.map(v=>+v.toFixed(1)),b:a.b.map(v=>+v.toFixed(1)),c:color,w:SIZES[size],dot:a.dot||undefined});changed()}else req();break;
+  case'rect':if(a.b&&Math.abs(a.b[0]-a.a[0])*z>6&&Math.abs(a.b[1]-a.a[1])*z>6){pushUndo();const [x0,y0]=a.a.map(v=>+v.toFixed(1)),[x1,y1]=a.b.map(v=>+v.toFixed(1)),o={c:color,w:SIZES[size],dot:dotted||undefined};
+      job.items.push(Ln([x0,y0],[x1,y0],o),Ln([x1,y0],[x1,y1],o),Ln([x1,y1],[x0,y1],o),Ln([x0,y1],[x0,y0],o));changed()}else req();break;
+  case'text':{if(tickAt(a.w))break;const h=hitAny(...a.w,10/z);if(h&&h.t==='x')editText(h);else editText(null,a.w);break}
+  case'move':if(a.moved&&(a.dx||a.dy)){pushUndo();for(const it of items())if(sel.has(it.id))moveItem(it,a.dx,a.dy);changed()}
+    else{const h=a.tapped;if(h&&(h.t==='d'))editDim(h);else if(h&&h.t==='n')editNote(h);else if(h&&h.t==='x'&&a.was)editText(h);req()}break;
+  case'finger':if(!a.moved&&!a.hit&&tickAt(a.w0)){req();break}if(!a.moved){const h=a.hit;if(h){if(h.t==='d'){sel.clear();sel.add(h.id);editDim(h)}else if(h.t==='n'){sel.clear();sel.add(h.id);editNote(h)}else if(h.t==='x'&&sel.has(h.id))editText(h);else if(sel.has(h.id)&&sel.size===1)sel.clear();else{sel.clear();sel.add(h.id)}}else sel.clear();req()}break;
+  case'handle':if(a.pushed)changed();break;
+  case'pan':if(a.tapClear&&!a.panned)sel.clear();saveViewSoon();req();break;
+  case'marquee':if(a.cur){const [x0,y0]=toW(Math.min(a.s0[0],a.cur[0]),Math.min(a.s0[1],a.cur[1])),[x1,y1]=toW(Math.max(a.s0[0],a.cur[0]),Math.max(a.s0[1],a.cur[1]));
+      for(const it of items()){if(it.lock)continue;const b=bbox(it);if(b[0]<x1&&b[2]>x0&&b[1]<y1&&b[3]>y0)sel.add(it.id)}}else tickAt(toW(...a.s0));req();break}
+  saveViewSoon()}
+const up=e=>{if(e.pointerType==='touch'&&pts.has(e.pointerId)){pts.delete(e.pointerId);
+    if(act&&act.type==='pinch'){if(!pts.size){const quick=performance.now()-act.t0<300&&act.moved<14;const three=act.three;act=null;if(quick)three?redo():undo();saveViewSoon()}return}}
+  if(act&&act.type==='pinch')return;if(!act||act.id!==e.pointerId)return;finish(e.type==='pointercancel')};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('gesturestart',e=>e.preventDefault());document.addEventListener('gesturechange',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();const s=sp(e);if(e.ctrlKey||e.metaKey)zoomAt(...s,view.z*Math.exp(-e.deltaY*.01));else{view.x-=e.deltaX;view.y-=e.deltaY;req();saveViewSoon()}},{passive:false});
+
+/* ---------- selection bar ---------- */
+const sbar=$('#selBar');
+function placeSelBar(b,mv){if(!b||mv||act||$('.modal.open')){sbar.style.display='none';return}
+  const one=sel.size===1?items().find(i=>sel.has(i.id)):null;const key=[...sel].join()+'|'+(one?.t||'');
+  if(sbar.dataset.k!==key){sbar.dataset.k=key;let h='';
+    if(one&&one.t==='d')h+='<button class="ib" data-sa="edit">Edit value</button>';
+    if(one&&(one.t==='x'||one.t==='n'))h+='<button class="ib" data-sa="edit">Edit</button>';
+    if(one&&one.t==='l')h+='<button class="ib" data-sa="todim">Make dimension</button>';
+    h+='<button class="ib" data-sa="dup">Duplicate</button><button class="ib" data-sa="del" style="color:var(--bad)">Delete</button>';sbar.innerHTML=h}
+  sbar.style.display='flex';sbar.style.left=clamp((b[0]+b[2])/2,140,W-140)+'px';sbar.style.top=Math.max(b[1]-14,120)+'px'}
+sbar.addEventListener('click',e=>{const a=e.target.closest('[data-sa]')?.dataset.sa;if(!a)return;const L=job.items;const one=L.find(i=>sel.has(i.id));
+  if(a==='del'){pushUndo();job.items=L.filter(i=>!sel.has(i.id));sel.clear();changed()}
+  else if(a==='dup'){pushUndo();const add=L.filter(i=>sel.has(i.id)).map(i=>{const c=JSON.parse(JSON.stringify(i));c.id=rid();moveItem(c,24/view.z,24/view.z);return c});sel=new Set(add.map(i=>i.id));job.items.push(...add);changed()}
+  else if(a==='edit'){one.t==='d'?editDim(one):one.t==='n'?editNote(one):editText(one)}
+  else if(a==='todim'){pushUndo();const d={t:'d',id:rid(),a:one.a,b:one.b,off:0,lab:'',v:''};job.items[L.indexOf(one)]=d;sel=new Set([d.id]);changed();editDim(d,true)}});
+
+/* ---------- modals ---------- */
+const scrim=$('#scrim');let editing=null;
+function openModal(m){scrim.classList.add('open');m.classList.add('open');sbar.style.display='none'}
+function closeModals(){scrim.classList.remove('open');$$('.modal').forEach(m=>m.classList.remove('open'));editing=null;document.activeElement?.blur?.();req()}
+scrim.addEventListener('pointerdown',e=>{e.preventDefault();if($('#dimModal').classList.contains('open'))saveDim();else if($('#txtModal').classList.contains('open'))saveText();else if($('#jobModal').classList.contains('open'))saveJobModal();else closeModals()});
+let dLab='',dUnit='mm';
+function renderChips(){$('#dimChips').innerHTML=LABELS.map(([k,n])=>`<button type="button" class="chip${dLab===k?' on':''}" data-k="${k}">${n}</button>`).join('');$('#dimName').style.display=dLab==='other'?'block':'none'}
+function editDim(it,fresh){editing={it,fresh};dLab=it.lab||'';dUnit='mm';renderChips();$('#dimName').value=it.name||'';$('#dimVal').value=num(it.v)!=null?fmt(it.v):'';
+  $$('#dimUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u==='mm'));openModal($('#dimModal'));setTimeout(()=>$('#dimVal').focus(),60)}
+$('#dimChips').addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;dLab=dLab===k?'':k;renderChips();if(dLab==='other')$('#dimName').focus();else $('#dimVal').focus()});
+$('#dimUnit').addEventListener('click',e=>{const u=e.target.dataset.u;if(!u)return;dUnit=u;$$('#dimUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===u));$('#dimVal').focus()});
+function saveDim(){if(!editing)return closeModals();const it=editing.it,v=parseLen($('#dimVal').value,dUnit);if(v===null){toast('That value is not a number. Try 2790 or 2.79 m');return}
+  if(!editing.fresh)pushUndo();Object.assign(it,{lab:dLab,name:dLab==='other'?$('#dimName').value.trim():'',v});closeModals();changed()}
+$('#dimModal').addEventListener('submit',e=>{e.preventDefault();saveDim()});$('#dimCancel').onclick=closeModals;
+$('#dimDel').onclick=()=>{const it=editing?.it;if(!editing.fresh)pushUndo();job.items=job.items.filter(i=>i!==it);sel.delete(it.id);closeModals();changed()};
+let tSize=24;
+function editTb(it,i){const L=it.s.split('\n'),m=L[i].match(/^([^:]+):\s*(.*)$/);if(!m)return;editing={it,tb:i,lab:m[1]};$('#txtModal h3').textContent=m[1]+' (mm or note)';$('#txtSize').style.display='none';$('#txtDel').style.display='none';$('#txtVal').value=m[2]===TB_BLANK?'':m[2];openModal($('#txtModal'));setTimeout(()=>$('#txtVal').focus(),60)}
+function editText(it,at){$('#txtModal h3').textContent='Text';$('#txtSize').style.display='';editing={it,at};tSize=it?it.z:24;$('#txtVal').value=it?it.s:'';$$('#txtSize .chip').forEach(b=>b.classList.toggle('on',+b.dataset.s===tSize));$('#txtDel').style.display=it?'':'none';openModal($('#txtModal'));setTimeout(()=>$('#txtVal').focus(),60)}
+$('#txtSize').addEventListener('click',e=>{const s=e.target.dataset.s;if(!s)return;tSize=+s;$$('#txtSize .chip').forEach(b=>b.classList.toggle('on',+b.dataset.s===tSize))});
+function saveText(){const s=$('#txtVal').value.replace(/\s+$/,'');const {it,at}=editing||{};
+  if(editing&&editing.tb!=null){const v=$('#txtVal').value.replace(/\s*\n\s*/g,' ').trim(),L=it.s.split('\n');pushUndo();L[editing.tb]=editing.lab+': '+(v||TB_BLANK);it.s=L.join('\n');closeModals();changed();return}
+  if(editing&&editing.note){if(!s){if(!editing.fresh)pushUndo();job.items=job.items.filter(i=>i!==it)}else{if(!editing.fresh)pushUndo();it.s=s}closeModals();changed();return}
+  if(it){pushUndo();if(!s)job.items=job.items.filter(i=>i!==it);else Object.assign(it,{s,z:tSize})}else if(s){pushUndo();job.items.push({t:'x',id:rid(),at:[at[0],at[1]-tSize*.6],s,z:tSize,c:color})}closeModals();changed()}
+$('#txtModal').addEventListener('submit',e=>{e.preventDefault();saveText()});$('#txtCancel').onclick=closeModals;
+$('#txtDel').onclick=()=>{pushUndo();job.items=job.items.filter(i=>i!==editing.it);closeModals();changed()};
+function editJob(){$('#jmName').value=job.name||'';$('#jmAddr').value=job.addr||'';$('#jmNotes').value=job.notes||'';openModal($('#jobModal'));setTimeout(()=>$('#jmName').focus(),60)}
+function saveJobModal(){job.name=$('#jmName').value.trim()||'Untitled job';job.addr=$('#jmAddr').value.trim();job.notes=$('#jmNotes').value;closeModals();markDirty();refreshTop();renderJobs();renderPanel()}
+$('#jobModal').addEventListener('submit',e=>{e.preventDefault();saveJobModal()});$('#jobName').onclick=editJob;
+
+/* ---------- toolbar ---------- */
+function setTool(t){tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));const c=t==='pen'||t==='marker'||t==='text'||t==='line'||t==='dline'||t==='rect';$('#bDot').style.display=['pen','rect'].includes(t)?'':'none';
+  $('#colors').style.display=$('#sepC').style.display=c?'':'none';$('#sizes').style.display=['pen','marker','line','dline','rect'].includes(t)?'':'none';$('#penModes').style.display=t==='pen'?'inline-flex':'none';$('#tools [data-tool=pen]').classList.toggle('on',t==='pen'||t==='marker');const pm=t==='pen'||t==='marker';$('#penSec').style.display=pm?'':'none';$('#sizeSec').style.display=['pen','marker','line','dline','rect'].includes(t)?'':'none';$('#bStyle').style.display=c?'':'none';$('#penModes').style.display='';renderPenModes();if(t!=='select'){sel.clear()}if(t!=='dim'&&presetLab){presetLab=null;refreshTop()}req()}
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('[data-tool]'),t=b?.dataset.tool;if(!t)return;if((t===tool||(t==='pen'&&tool==='marker'))&&['pen','marker','line','dline','rect','text'].includes(tool)){e.stopPropagation();toggle('#stylePop',b);return}setTool(t)});
+$('#bStyle').onclick=e=>{e.stopPropagation();toggle('#stylePop',$('#bStyle'))};
+$('#stylePop').addEventListener('click',e=>{const t=e.target.closest('[data-tool]')?.dataset.tool;if(t){setTool(t);renderPenModes()}});
+function renderSwatches(){const T=TT();const sd=$('#styleDot');if(sd)sd.style.background=colr(color,T);$('#colors').innerHTML=COLORS.map(c=>`<button class="dot${c===color?' on':''}" data-c="${c}" aria-label="Colour"><i style="background:${colr(c,T)}"></i></button>`).join('');
+  $('#sizes').innerHTML=SIZES.map((s,i)=>`<button class="dot sz${i===size?' on':''}" data-s="${i}" aria-label="Size ${i+1}"><i style="width:${5+i*4}px;height:${5+i*4}px"></i></button>`).join('')}
+$('#colors').addEventListener('click',e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;color=c;renderSwatches();
+  if(sel.size){pushUndo();for(const it of items())if(sel.has(it.id)&&it.t!=='i'&&it.t!=='d'){it.c=c}changed()}});
+$('#sizes').addEventListener('click',e=>{const s=e.target.closest('[data-s]')?.dataset.s;if(s==null)return;size=+s;renderSwatches()});
+$('#bRefresh').onclick=async()=>{toast('Saving and refreshing…');try{await saveNow()}catch(e){}try{const r=await navigator.serviceWorker?.getRegistration?.();if(r)await r.update()}catch(e){}setTimeout(()=>location.reload(),300)};
+$('#bSave').onclick=saveNow;$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bPencil').onclick=()=>{setPencilOnly(!pencilOnly);toast(pencilOnly?'Only Apple Pencil draws. Use fingers to move, zoom and select.':'Fingers draw too. Use two fingers to move and zoom.')};
+$('#zIn').onclick=()=>zoomAt(W/2,H/2,view.z*1.25);$('#zOut').onclick=()=>zoomAt(W/2,H/2,view.z/1.25);$('#zFit').onclick=()=>fitView();
+$('#bannerX').onclick=()=>{presetLab=null;refreshTop()};
+function toggle(id,btn){const p=$(id);const open=!p.classList.contains('open');closePops();if(open){p.classList.add('open');const r=btn.getBoundingClientRect();
+  const pw=p.offsetWidth,ph=p.offsetHeight;p.style.left=clamp(r.left+r.width/2-pw/2,8,innerWidth-pw-8)+'px';p.style.top=(r.top>innerHeight/2?r.top-ph-10:r.bottom+10)+'px'}}
+function closePops(){$$('.pop').forEach(p=>p.classList.remove('open'))}
+$('#bInsert').onclick=e=>{e.stopPropagation();toggle('#insertPop',$('#bInsert'))};$('#bExport').onclick=e=>{e.stopPropagation();toggle('#exportPop',$('#bExport'))};
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.pop,#bInsert,#bExport,#bStyle,#tools .tb'))closePops()});
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea')){if(e.key==='Escape')closeModals();return}
+  const k=e.key.toLowerCase(),m=e.metaKey||e.ctrlKey;
+  if(m&&k==='s'){e.preventDefault();saveNow();return}
+  if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if(m)return;
+  if(k===' '){spaceDown=true;return}if(k==='escape'){sel.clear();closePops();closeModals();req();return}
+  if((k==='backspace'||k==='delete')&&sel.size){pushUndo();job.items=job.items.filter(i=>!sel.has(i.id));sel.clear();changed();return}
+  const map={k:'trim',n:'note',l:'line',r:'rect',v:'select',p:'pen',m:'marker',e:'eraser',d:'dim',t:'text',h:'hand'};if(map[k])setTool(map[k])});
+addEventListener('keyup',e=>{if(e.key===' ')spaceDown=false});
+
+/* ---------- insert ---------- */
+$('#insertPop').addEventListener('click',e=>{const k=e.target.closest('[data-ins]')?.dataset.ins;if(!k)return;closePops();
+  if(k==='photo')return $('#fileIn').click();if(k==='camera')return $('#camIn').click();const T=templates[k]();stamp(T)});
+$('#fileIn').addEventListener('change',e=>addPhotos(e,true));$('#camIn').addEventListener('change',e=>addPhotos(e,true));
+const S=.25;
+const CHECK='Measure on site:\n☐ Floor to floor, finished levels\n☐ Upper floor depth (floor + joist + ceiling)\n☐ Opening length and width\n☐ Available run, wall to wall\n☐ Ceiling height under the opening\n☐ Floor finishes still to go down\n☐ Windows, doors, services in the way\n☐ Photos of the opening and walls';
+const Ln=(a,b,o={})=>({t:'l',id:rid(),a:[a[0],a[1]],b:[b[0],b[1]],c:'ink',w:2,...o});
+const Dm=(a,b,lab,v,o={})=>({t:'d',id:rid(),a:[a[0],a[1]],b:[b[0],b[1]],off:0,lab,v:v==null||v===''?'':Math.round(v*10)/10,...o});
+const Tx=(at,s,z=22)=>({t:'x',id:rid(),at,s,z,c:'ink'});
+const TB_BLANK='_________',TB_LABS=['Top','Bot','Floor to floor','Ceiling height'];function tbItem(at){return{...Tx(at,TB_LABS.map(l=>l+': '+TB_BLANK).join('\n'),24),c:'#d4400c',lock:true,tb:true}}
+function tbFix(it){const L=it.s.split('\n'),have=L.map(l=>(l.match(/^([^:]+):/)||[])[1]);let ch=false;for(const l of TB_LABS)if(!have.includes(l)){L.push(l+': '+TB_BLANK);ch=true}if(ch)it.s=L.join('\n');return ch}
+function tbVals(){const it=(job&&job.items||[]).find(i=>i.tb);if(!it)return null;const o={};for(const l of it.s.split('\n')){const m=l.match(/^([^:]+):\s*(.*)$/);if(m)o[m[1]]=m[2]===TB_BLANK?'':m[2]}return o}
+function rect(x,y,w,h,o){return[Ln([x,y],[x+w,y],o),Ln([x+w,y],[x+w,y+h],o),Ln([x+w,y+h],[x,y+h],o),Ln([x,y+h],[x,y],o)]}
+const templates={
+  section(){const Hh=2700*S,D=300*S,tg=3600*S,L=2900*S,R=Hh/15,G=tg/14,out=[];
+    out.push(Ln([-600*S,0],[tg+900*S,0],{w:3}));
+    out.push(...[Ln([tg-L-1400*S,-Hh],[tg-L,-Hh],{w:3}),Ln([tg-L-1400*S,-Hh+D],[tg-L,-Hh+D]),Ln([tg-L,-Hh],[tg-L,-Hh+D]),Ln([tg,-Hh],[tg+900*S,-Hh],{w:3}),Ln([tg,-Hh+D],[tg+900*S,-Hh+D]),Ln([tg,-Hh],[tg,-Hh+D])]);
+    out.push(Ln([0,0],[tg,-Hh],{dash:1,c:'#1d5fd1'}));
+    out.push(Dm([tg+650*S,0],[tg+650*S,-Hh],'ftf'),Dm([tg+380*S,-Hh],[tg+380*S,-Hh+D],'slab'),Dm([tg-L,-Hh-220*S],[tg,-Hh-220*S],'olen'),Dm([0,260*S],[tg,260*S],'run'));
+    const hx=tg-L,hy=-hx*Hh/tg;out.push(Dm([hx,hy],[hx,-Hh+D],'head'));out.push(Tx([-600*S,-Hh-120*S],'Stair section: fill in each red ?',20));return out},
+  plan(){const w=900*S,l=3000*S,out=rect(0,0,w,l,{w:3});out.push(Dm([0,-160*S],[w,-160*S],'owid'),Dm([w+220*S,0],[w+220*S,l],'olen'),Ln([w/2,l-200*S],[w/2,250*S],{c:'#1d5fd1'}),Ln([w/2,250*S],[w/2-90*S,400*S],{c:'#1d5fd1'}),Ln([w/2,250*S],[w/2+90*S,400*S],{c:'#1d5fd1'}),Tx([w/2+40*S,l-400*S],'UP',22));
+    out.push(Tx([0,-420*S],'Opening plan',22));return out},
+  lshape(){const w=900*S,f1=2600*S,f2=1800*S,out=[];out.push(...rect(0,0,w,f1,{w:2}),...rect(0,-w,w,w,{w:2}),...rect(w,-w,f2,w,{w:2}));
+    out.push(Dm([-180*S,0],[-180*S,f1],'other','',{name:'Flight 1 run'}),Dm([w,-w-180*S],[w+f2,-w-180*S],'other','',{name:'Flight 2 run'}),Dm([0,f1+180*S],[w,f1+180*S],'width'),Dm([-180*S,-w],[-180*S,0],'other','',{name:'Landing'}));
+    out.push(Tx([w+40*S,f1-200*S],'UP',22),Ln([w/2,f1-120*S],[w/2,-w/2],{c:'#1d5fd1'}),Ln([w/2,-w/2],[w+f2-200*S,-w/2],{c:'#1d5fd1'}));return out},
+  ushape(){const w=900*S,f=2200*S,g=100*S,out=[];out.push(...rect(0,0,w,f,{w:2}),...rect(0,-w,2*w+g,w,{w:2}),...rect(w+g,0,w,f,{w:2}));
+    out.push(Dm([-180*S,0],[-180*S,f],'other','',{name:'Flight 1 run'}),Dm([2*w+g+180*S,0],[2*w+g+180*S,f],'other','',{name:'Flight 2 run'}),Dm([0,-w-180*S],[2*w+g,-w-180*S],'other','',{name:'Overall width'}),Dm([0,f+180*S],[w,f+180*S],'width'),Dm([-180*S,-w],[-180*S,0],'other','',{name:'Landing'}));
+    out.push(Tx([40*S,f-200*S],'UP',22),Ln([w/2,f-120*S],[w/2,-w/2],{c:'#1d5fd1'}),Ln([w/2,-w/2],[w*1.5+g,-w/2],{c:'#1d5fd1'}),Ln([w*1.5+g,-w/2],[w*1.5+g,f-200*S],{c:'#1d5fd1'}));return out},
+  check(){return[{...Tx([0,0],CHECK,18),lock:true},tbItem([0,225])]},
+  checkOld(){return[Tx([0,0],'Measure on site:\n☐ Floor to floor, finished levels\n☐ Upper floor depth (floor + joist + ceiling)\n☐ Opening length and width\n☐ Available run, wall to wall\n☐ Ceiling height under the opening\n☐ Floor finishes still to go down\n☐ Windows, doors, services in the way',22)]}};
+function stamp(list,quiet){const b=contentBox(list),ex=contentBox(items());let [cx,cy]=toW(W/2-($('#panel').classList.contains('open')&&W>760?200:0),H/2);let dx=cx-(b[0]+b[2])/2,dy=cy-(b[1]+b[3])/2;
+  if(ex){const nb=[b[0]+dx,b[1]+dy,b[2]+dx,b[3]+dy];if(nb[0]<ex[2]&&nb[2]>ex[0]&&nb[1]<ex[3]&&nb[3]>ex[1]){dx=ex[2]+120-b[0];dy=(ex[1]+ex[3])/2-(b[1]+b[3])/2}}
+  for(const it of list)moveItem(it,dx,dy);pushUndo();job.items.push(...list);sel=new Set(list.map(i=>i.id));setTool('select');changed();
+  const bb=contentBox(list),[sx0,sy0]=toS(bb[0],bb[1]),[sx1,sy1]=toS(bb[2],bb[3]);if(sx0<0||sy0<60||sx1>W||sy1>H-80)fitView(list);if(!quiet)toast('Added. Tap a red ? to enter the measurement.')}
+
+/* ---------- calculator ---------- */
+const TYPES=[['straight','Straight',0],['l-land','L, landing',1],['l-wind','L, winders',3],['u-land','U, landing',1],['u-wind','U, winders',6]];
+const TYPE=Object.fromEntries(TYPES.map(t=>[t[0],t]));
+function fromDrawing(k){let v=null;for(const it of items())if(it.t==='d'&&it.lab===k&&num(it.v)!=null)v=+it.v;return v}
+function calcInputs(){const c=job.calc||{},g=k=>num(c[k])??fromDrawing(k);const type=TYPE[c.type]?c.type:'straight';
+  return{H:g('ftf'),D:g('slab'),L:g('olen'),run:g('run'),width:g('width'),type,split:num(c.split),gap:num(c.gap)??(type[0]==='u'?100:0)}}
+function calcOptions(I){if(!I.H||I.H<300)return[];const out=[],n0=Math.max(2,Math.ceil(I.H/190)),n1=Math.max(n0,Math.floor(I.H/115)),T=TYPE[I.type][2],straight=I.type==='straight';
+  const W=I.width||900;
+  for(let n=Math.max(2,n0-1);n<=Math.min(n1+1,n0+6);n++){if(n-1-T<0)continue;const R=I.H/n;let G=clamp(Math.round(625-2*R),240,355);if(I.run&&straight)G=Math.min(G,Math.floor(I.run/(n-1)));
+    const tg=(n-1)*G,rg=2*R+G,ang=Math.atan(R/G)*180/Math.PI;let head=null,Lmin=null;
+    const s=n-1-T,f1=clamp(I.split??Math.ceil(s/2),0,s),f2=s-f1;
+    let fp=null,flights=[n];
+    if(!straight){const land=I.type.endsWith('land');
+      if(I.type[0]==='l')fp=[W+f2*G,f1*G+W];else fp=[2*W+I.gap,Math.max(f1,f2)*G+W];
+      if(land)flights=[f1+1,n-f1-1]}
+    if(straight&&I.D!=null){Lmin=Math.max(0,tg-((I.H-I.D-2000)/R-1)*G);if(I.L)head=(I.H-I.D)-R*(1+Math.max(0,tg-I.L)/G)}
+    const fails=[R<115||R>190,G<240||G>355,rg<550||rg>700,Math.max(...flights)>18,head!=null&&head<2000,I.type.endsWith('land')&&W<750].filter(Boolean).length;
+    out.push({n,R,G,tg,rg,ang,head,Lmin,fails,s,f1,f2,fp,flights,W})}return out}
+function bestOpt(ops){let b=null,bs=1e9;for(const o of ops){const s=o.fails*1000+Math.abs(o.rg-625)+Math.abs(o.R-175)*.6;if(s<bs){bs=s;b=o}}return b}
+function currentOpt(){const I=calcInputs(),ops=calcOptions(I);const n=num(job.calc?.n);return{I,ops,o:ops.find(o=>o.n===n)||bestOpt(ops)}}
+const CF=[['ftf','Floor to floor','finished floor to finished floor'],['slab','Upper floor depth','floor + joists + ceiling'],['olen','Opening length','along the stair'],['run','Available run','max. room for a straight flight'],['width','Stair width','900 if left empty']];
+function renderCalc(){const el=$('#pCalc');const c=job.calc||{},I=calcInputs(),straight=I.type==='straight';
+  let h=`<h3>Stair type</h3><div class="chips">`+TYPES.map(([k,n])=>`<button class="chip${I.type===k?' on':''}" data-type="${k}">${n}</button>`).join('')+`</div>`;
+  h+=`<h3>Measurements used</h3>`+CF.filter(([k])=>straight||(k!=='olen'&&k!=='run')).map(([k,n,hint])=>{const d=fromDrawing(k);return`<div class="fld"><label for="c_${k}">${n}${hint||d!=null?`<small>${d!=null?'From drawing: '+fmt(d):esc(hint)}</small>`:''}</label><div class="num"><input class="inp" id="c_${k}" data-k="${k}" inputmode="decimal" value="${num(c[k])!=null?fmt(c[k]):''}" placeholder="${d!=null?fmt(d):''}"><span>mm</span></div></div>`}).join('');
+  if(!straight)h+=`<div class="fld"><label for="c_split">Treads before the turn<small>empty splits evenly</small></label><div class="num"><input class="inp" id="c_split" data-k="split" data-raw="1" inputmode="numeric" value="${num(c.split)!=null?c.split:''}"><span></span></div></div>`;
+  if(I.type[0]==='u')h+=`<div class="fld"><label for="c_gap">Gap between flights<small>stairwell gap, 100 if empty</small></label><div class="num"><input class="inp" id="c_gap" data-k="gap" inputmode="decimal" value="${num(c.gap)!=null?fmt(c.gap):''}" placeholder="100"><span>mm</span></div></div>`;
+  el.innerHTML=h+`<div id="calcOut"></div>`;renderCalcOut()}
+function renderCalcOut(){const box=$('#calcOut');if(!box)return;const {I,ops,o}=currentOpt();const straight=I.type==='straight';
+  if(!o){box.innerHTML=`<div class="hero"><b>Add floor to floor</b><p>Measure it on the drawing with the dimension tool, or type it above. Everything else is worked out from it.</p></div>`;return}
+  const ck=(ok,t,v)=>`<div class="chk${ok===null?' na':ok?'':' bad'}"><i></i><span>${t}</span><em>${v}</em></div>`;
+  const turn=I.type.endsWith('land')?'landing':`${TYPE[I.type][2]} winders`;
+  let sub=straight?`${o.n-1} goings × ${o.G} mm · total going ${Math.round(o.tg)} mm · pitch ${o.ang.toFixed(1)}°`
+    :`${o.f1} treads, ${turn}, ${o.f2} treads · going ${o.G} mm · pitch ${o.ang.toFixed(1)}° · footprint ${Math.round(o.fp[0])} × ${Math.round(o.fp[1])} mm`;
+  let h=`<div class="hero"><b>${o.n} risers × ${fmt(o.R.toFixed(1))}</b><p>${sub}${I.width?` · width ${fmt(I.width)}`:''}</p></div>`;
+  h+=ck(o.R>=115&&o.R<=190,'Riser 115 to 190',fmt(o.R.toFixed(1)))+ck(o.G>=240&&o.G<=355,'Going 240 to 355',o.G)+ck(o.rg>=550&&o.rg<=700,'2R + G 550 to 700',Math.round(o.rg));
+  h+=ck(Math.max(...o.flights)<=18,o.flights.length>1?'Max 18 risers per flight':'Max 18 risers in the flight',o.flights.join(' + '));
+  if(I.type.endsWith('land'))h+=ck(o.W>=750,'Landing at least 750 long',Math.round(o.W));
+  if(I.type.endsWith('wind'))h+=ck(null,`Winders: max 3 per quarter turn. Check the going of each winder where people walk`,TYPE[I.type][2]);
+  if(straight){if(o.head!=null)h+=ck(o.head>=2000,'Headroom at opening edge, min 2000',Math.round(o.head));else h+=ck(null,I.D==null?'Headroom: add upper floor depth':'Headroom: add opening length','–');
+    if(o.Lmin!=null)h+=ck(I.L?I.L>=o.Lmin:null,'Opening length needed for 2000 headroom',Math.ceil(o.Lmin))}
+  else h+=ck(null,'Headroom: check 2000 above every nosing on the section','–');
+  if(straight&&I.run&&o.G<240)h+=`<p class="note" style="color:var(--bad)">The available run is too short for this many risers. Try fewer risers, or an L or U stair.</p>`;
+  h+=`<h3>Options</h3><div class="scroll"><table><thead><tr><th>Risers</th><th>Riser</th><th>Going</th><th>2R+G</th><th>${straight?'Run':'Footprint'}</th><th>Pitch</th></tr></thead><tbody>`+
+    ops.map(p=>`<tr class="opt${p===o?' on':''}" data-n="${p.n}"><td>${p.n}${p.fails?' <span style="color:var(--bad)">●</span>':''}</td><td class="${p.R<115||p.R>190?'x':''}">${p.R.toFixed(1)}</td><td class="${p.G<240||p.G>355?'x':''}">${p.G}</td><td class="${p.rg<550||p.rg>700?'x':''}">${Math.round(p.rg)}</td><td>${straight?Math.round(p.tg):Math.round(p.fp[0])+'×'+Math.round(p.fp[1])}</td><td>${p.ang.toFixed(0)}°</td></tr>`).join('')+`</tbody></table></div>`;
+  h+=`<p class="note">Checks follow the NCC Housing Provisions Part 11.2 limits for houses (Class 1 and 10). Headroom is taken vertically above the nosing line, with the opening measured back from the top riser. Winder goings and landings need checking on the plan. Confirm against the current NCC edition and your certifier before you build.</p>`;
+  box.innerHTML=h}
+$('#pCalc').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;job.calc=job.calc||{};
+  const v=e.target.dataset.raw?(e.target.value.trim()===''?'':Math.max(0,Math.round(+e.target.value)||0)):parseLen(e.target.value,'mm');job.calc[k]=v==null?'':v;if(k!=='split'&&k!=='gap')delete job.calc.n;markDirty();renderCalcOut()});
+$('#pCalc').addEventListener('click',e=>{const ty=e.target.closest('[data-type]');if(ty){job.calc=job.calc||{};job.calc.type=ty.dataset.type;delete job.calc.split;markDirty();renderCalc();return}
+  const r=e.target.closest('tr.opt');if(r){job.calc=job.calc||{};job.calc.n=+r.dataset.n;markDirty();renderCalcOut();return}
+  if(e.target.closest('#drawStair'))drawStair();if(e.target.closest('#drawPlan'))drawPlan()});
+function drawStair(){const {I,o}=currentOpt();if(!o)return;const Hh=I.H*S,R=o.R*S,G=o.G*S,tg=o.tg*S,D=(I.D??300)*S,L=I.L?I.L*S:null,out=[];
+  const p=[0,0];let x=0,y=0;for(let i=0;i<o.n;i++){y-=R;p.push(x,y);if(i<o.n-1){x+=G;p.push(x,y)}}
+  out.push({t:'pl',id:rid(),p:p.map(v=>+v.toFixed(1)),c:'ink',w:2.4});out.push(Ln([-500*S,0],[tg+900*S,0],{w:3}));
+  const ox=L!=null?tg-L:tg-1200*S;out.push(Ln([ox-1200*S,-Hh],[ox,-Hh],{w:3}),Ln([ox-1200*S,-Hh+D],[ox,-Hh+D]),Ln([ox,-Hh],[ox,-Hh+D]),Ln([tg,-Hh],[tg+900*S,-Hh],{w:3}),Ln([tg,-Hh+D],[tg+900*S,-Hh+D]),Ln([tg,-Hh],[tg,-Hh+D]));
+  out.push(Ln([0,-R],[tg,-Hh],{dash:1,c:'#1d5fd1',w:1.2}));
+  out.push(Dm([tg+650*S,0],[tg+650*S,-Hh],'ftf',I.H),Dm([tg+380*S,-Hh],[tg+380*S,-Hh+D],'slab',I.D??''),Dm([0,260*S],[tg,260*S],'other',o.tg,{name:'Total going'}),
+    Dm([-220*S,0],[-220*S,-R],'rise',o.R),Dm([0,-R-180*S],[G,-R-180*S],'going',o.G));
+  if(L!=null){out.push(Dm([ox,-Hh-220*S],[tg,-Hh-220*S],'olen',I.L));const hy=-R-ox*R/G;if(o.head!=null)out.push(Dm([ox,hy],[ox,-Hh+D],'head',Math.round(o.head)))}
+  out.push(Tx([-500*S,-Hh-200*S],`${o.n} risers @ ${fmt(o.R.toFixed(1))} · ${o.n-1} goings @ ${o.G} · pitch ${o.ang.toFixed(1)}°`,20));
+  stamp(out,true);toast('Stair drawn to scale. Values update if you edit them.')}
+function winders(out,ic,a0,sx,sy,W){// ic inner corner; rays at 30 and 60 degrees between two edges, clipped to the W×W square
+  for(const deg of [30,60]){const a=(a0+deg)*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+    const t=Math.min(Math.abs(dx)>1e-6?W/Math.abs(dx):1e9,Math.abs(dy)>1e-6?W/Math.abs(dy):1e9);out.push(Ln(ic,[ic[0]+dx*t,ic[1]+dy*t],{w:1.2}))}}
+function drawPlan(){const {I,o}=currentOpt();if(!o)return;const out=[],G=o.G*S,W=o.W*S,tl=(x0,y0,x1,y1)=>out.push(Ln([x0,y0],[x1,y1],{w:1.2})),ar=[];
+  const t=I.type,gap=I.gap*S;
+  if(t==='straight'){const L=(o.n-1)*G;out.push(...rect(0,-L,W,L,{w:2.4}));for(let k=1;k<o.n-1;k++)tl(0,-k*G,W,-k*G);ar.push([W/2,-G/2],[W/2,-L+G/3]);
+    out.push(Dm([-200*S,0],[-200*S,-L],'other',o.tg,{name:'Total going'}),Dm([0,180*S],[W,180*S],'width',o.W))}
+  else{const f1=o.f1*G,f2=o.f2*G,top=-f1-W;
+    out.push(...rect(0,-f1,W,f1,{w:2.4}));for(let k=1;k<o.f1;k++)tl(0,-k*G,W,-k*G);
+    if(t[0]==='l'){out.push(...rect(0,top,W,W,{w:2.4}),...rect(W,top,f2,W,{w:2.4}));for(let k=1;k<o.f2;k++)tl(W+k*G,top,W+k*G,-f1);
+      if(t==='l-wind')winders(out,[W,-f1],180,0,0,W);ar.push([W/2,-G/2],[W/2,top+W/2],[W+f2-G/3,top+W/2]);
+      out.push(Dm([-200*S,0],[-200*S,top],'other',f1/S+o.W,{name:'Footprint A'}),Dm([0,top-200*S],[W+f2,top-200*S],'other',o.fp[0],{name:'Footprint B'}),Dm([0,180*S],[W,180*S],'width',o.W))}
+    else{const x2=W+gap;out.push(...rect(0,top,W,W,{w:2.4}),...rect(x2,top,W,W,{w:2.4}),...rect(x2,-f1,W,f2,{w:2.4}));if(gap>0)out.push(...rect(W,top,gap,W,{w:2.4}));
+      for(let k=1;k<o.f2;k++)tl(x2,-f1+k*G,x2+W,-f1+k*G);
+      if(t==='u-wind'){winders(out,[W,-f1],180,0,0,W);winders(out,[x2,-f1],270,0,0,W)}
+      ar.push([W/2,-G/2],[W/2,top+W/2],[x2+W/2,top+W/2],[x2+W/2,-f1+f2-G/3]);
+      out.push(Dm([-200*S,0],[-200*S,top],'other',Math.max(o.f1,o.f2)*o.G+o.W,{name:'Footprint length'}),Dm([0,top-200*S],[2*W+gap,top-200*S],'other',o.fp[0],{name:'Footprint width'}),Dm([0,180*S],[W,180*S],'width',o.W))}}
+  const ap=[];for(const q of ar)ap.push(+q[0].toFixed(1),+q[1].toFixed(1));out.push({t:'pl',id:rid(),p:ap,c:'#1d5fd1',w:1.4});
+  const e=ar[ar.length-1],pv=ar[ar.length-2],dx=e[0]-pv[0],dy=e[1]-pv[1],dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl,hs=110*S;
+  out.push(Ln(e,[e[0]-ux*hs-uy*hs*.6,e[1]-uy*hs+ux*hs*.6],{c:'#1d5fd1',w:1.4}),Ln(e,[e[0]-ux*hs+uy*hs*.6,e[1]-uy*hs-ux*hs*.6],{c:'#1d5fd1',w:1.4}),Tx([ar[0][0]+40*S,ar[0][1]-40*S],'UP',18));
+  const b=contentBox(out);out.push(Tx([b[0],b[1]-260*S],`${TYPE[t][1]} plan · ${o.n} risers @ ${fmt(o.R.toFixed(1))} · going ${o.G}`,20));
+  stamp(out,true);toast('Plan drawn to scale. Drag it next to your sketch.')}
+
+/* ---------- measurements panel ---------- */
+function dims(){return items().filter(i=>i.t==='d')}
+function renderMeas(){const el=$('#pMeas');const D=dims();
+  let h=`<h3>${esc(job.name||'Untitled job')}</h3><p style="margin:-4px 0 10px;color:var(--muted);font-size:15px">${esc(job.addr||'No site address yet')}</p><button class="btn" id="mEditJob">Edit job details</button>`;
+  h+=`<h3>Key stair measurements</h3><div class="keys">`+KEYS.map(k=>{const v=fromDrawing(k);return`<button class="key${v==null?' miss':''}" data-key="${k}"><small>${LN[k]}</small><b>${v!=null?fmt(v)+' mm':'Measure'}</b></button>`}).join('')+`</div>`;
+  h+=`<h3>All dimensions on this sketch (${D.length})</h3>`;
+  h+=D.length?D.map(d=>`<div class="mrow${num(d.v)==null?' miss':''}" data-id="${d.id}"><button data-go="${d.id}">${esc(dimName(d)||'Unnamed')}</button><div class="num"><input class="inp" data-mid="${d.id}" inputmode="decimal" value="${num(d.v)!=null?fmt(d.v):''}" placeholder="?"><span>mm</span></div></div>`).join('')
+    :`<p class="note">No dimensions yet. Pick the dimension tool, draw a line with your Pencil, and write the number.</p>`;
+  if(job.notes)h+=`<h3>Notes</h3><p style="white-space:pre-wrap;margin:0">${esc(job.notes)}</p>`;
+  const N=items().filter(i=>i.t==='n');if(N.length)h+=`<h3>Notes on the drawing (${N.length})</h3>`+N.map(n=>`<div class="mrow" style="grid-template-columns:1fr"><button data-gon="${n.id}">${esc(n.s||'Empty note')}</button></div>`).join('');
+  h+=`<button class="btn wide" id="mCopy">Copy measurements as text</button>`;el.innerHTML=h}
+$('#pMeas').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='mEditJob')return editJob();if(t.id==='mCopy')return copyText();
+  if(t.dataset.key){const k=t.dataset.key,v=fromDrawing(k);if(v!=null){const d=dims().filter(i=>i.lab===k).pop();goTo(d);return}presetLab=k;setTool('dim');presetLab=k;refreshTop();if(W<=760)closePanel();toast('Draw the '+LN[k].toLowerCase()+' dimension');return}
+  if(t.dataset.gon){const n=items().find(i=>i.id===t.dataset.gon);goTo(n);editNote(n);return}
+  if(t.dataset.go){const d=dims().find(i=>i.id===t.dataset.go);goTo(d);editDim(d)}});
+let mPushed=false;
+$('#pMeas').addEventListener('focusin',e=>{if(e.target.dataset.mid&&!mPushed){pushUndo();mPushed=true}});
+$('#pMeas').addEventListener('focusout',e=>{if(e.target.dataset.mid){mPushed=false;renderMeas()}});
+$('#pMeas').addEventListener('input',e=>{const id=e.target.dataset.mid;if(!id)return;const d=dims().find(i=>i.id===id),v=parseLen(e.target.value,'mm');if(d&&v!==null){d.v=v;markDirty();req()}});
+function goTo(it){if(!it)return;sel=new Set([it.id]);const b=bbox(it),[sx,sy]=toS((b[0]+b[2])/2,(b[1]+b[3])/2);const tx=(W-($('#panel').classList.contains('open')&&W>760?400:0))/2;view.x+=tx-sx;view.y+=H/2-sy;req()}
+let tab='meas';
+function renderPanel(){if(!job||!$('#panel').classList.contains('open'))return;if($('#panel').contains(document.activeElement)&&document.activeElement.matches('input,textarea'))return;
+  $$('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));$('#pMeas').hidden=tab!=='meas';$('#pCalc').hidden=tab!=='calc';$('#pPhotos').hidden=tab!=='photos';tab==='meas'?renderMeas():tab==='photos'?renderPhotos():renderCalc()}
+function openPanel(t){if($('#panel').classList.contains('open')&&tab===t)return closePanel();tab=t;$('#jobs').classList.remove('open');$('#panel').classList.add('open');renderPanel()}
+function closePanel(){$('#panel').classList.remove('open')}
+$('#bMeas').onclick=()=>openPanel('meas');$('#panelX').onclick=closePanel;
+$$('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;renderPanel()});
+
+/* ---------- jobs panel ---------- */
+let confirmDel=null;
+function renderJobs(){if(!$('#jobs').classList.contains('open'))return;const L=[...jobs].sort((a,b)=>b.updated-a.updated);
+  $('#jobList').innerHTML=L.map(j=>{const nd=j.items.filter(i=>i.t==='d').length,np=(j.photos||[]).length,dt=new Date(j.updated).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+    return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}</b><small>${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
+    (confirmDel===j.id?`<button class="btn danger" data-del="${j.id}">Delete</button><button class="btn" data-nodel="1">Keep</button>`:`<button class="ib" data-dup="${j.id}" title="Duplicate"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button><button class="ib" data-ask="${j.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>`)+`</div>`}).join('')+
+    `<p class="note">Jobs are saved on this iPad and work without internet. Make a backup now and then, and keep it in Files or Google Drive.</p>${teamNote()}<button class="btn wide" data-bk="export">Back up all jobs</button><button class="btn wide" data-bk="import">Restore from a backup</button>`}
+$('#jobList').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.open){const j=jobs.find(x=>x.id===d.open);if(j){openJob(j);if(W<=760)$('#jobs').classList.remove('open')}}
+  else if(d.ask){confirmDel=d.ask;renderJobs()}else if(d.nodel){confirmDel=null;renderJobs()}
+  else if(d.del){const j=jobs.find(x=>x.id===d.del);jobs=jobs.filter(x=>x!==j);confirmDel=null;idb.del(j.id).catch(()=>{});
+    if(cloud&&!j.sample)cloud.db.doc(`data/users/${cloud.uid}/${j.id}`).delete().catch(()=>{});if(!jobs.length)jobs.push(newJob('New job'));if(job===j)openJob(jobs[0]);renderJobs()}
+  else if(d.dup){const j=jobs.find(x=>x.id===d.dup),c=JSON.parse(JSON.stringify(j));Object.assign(c,{id:rid(),name:(j.name||'Job')+' copy',created:Date.now(),updated:Date.now(),imgSent:{}});delete c.sample;
+    jobs.push(c);openJob(c);markDirty();renderJobs()}});
+$('#bJobs').onclick=()=>{const p=$('#jobs'),o=!p.classList.contains('open');p.classList.toggle('open',o);if(o){if(W<=760)closePanel();confirmDel=null;renderJobs()}};
+$('#jobsX').onclick=()=>$('#jobs').classList.remove('open');
+$('#newJob').onclick=()=>{const j=newJob('Job '+(jobs.length+1));jobs.push(j);openJob(j);markDirty();renderJobs();editJob()};
+
+/* ---------- export ---------- */
+function renderExport(maxPx){const L=items();const b=contentBox(L)||[0,0,400,300],pad=40,bw=b[2]-b[0]+pad*2,bh=b[3]-b[1]+pad*2;
+  const sc=Math.min(maxPx/bw,maxPx/bh,4),c=document.createElement('canvas');c.width=Math.round(bw*sc);c.height=Math.round(bh*sc);const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.setTransform(sc,0,0,sc,(pad-b[0])*sc,(pad-b[1])*sc);
+  for(const pass of [0,1])for(const it of L)if((it.t==='i')===(pass===0))drawItem(x,it,EXP,sc);return c}
+const toBlob=(c,type,q)=>new Promise(r=>c.toBlob(r,type,q));
+const fname=ext=>(job.name||'stair').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase()+'.'+ext;
+async function saveFileArtifact(filename,data){try{const d=await window.claude?.use?.('downloads');if(!d)throw{code:'unavailable'};await d.save({filename,data});toast(filename.endsWith('.pdf')?'PDF ready: choose Mail, Messages, AirDrop or Files':'Saved '+filename)}
+  catch(e){if(e&&e.code==='declined')return;toast('Saving files is not available here. Use Show image instead.')}}
+/* PWA: hand files to the iPad share sheet, or download them where sharing files is not supported */
+let shareFile=null;
+async function saveFile(filename,data){
+  const type=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':filename.endsWith('.json')?'application/json':'text/plain';
+  const blob=data instanceof Blob?data:new Blob([data],{type});const file=new File([blob],filename,{type});
+  if(navigator.canShare&&navigator.share){try{if(navigator.canShare({files:[file]})){shareFile=file;
+    $('#shareInfo').textContent=`${filename} · ${(file.size/1024/1024).toFixed(1)} MB`;openModal($('#shareModal'));return}}catch(e){}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);toast('Saved '+filename)}
+$('#shareGo').onclick=async()=>{const f=shareFile;if(!f)return;try{await navigator.share({files:[f],title:f.name})}catch(e){if(e&&e.name!=='AbortError')toast('Sharing did not work. Try again.')}closeModals()};
+$('#shareClose').onclick=closeModals;
+
+function measText(){const {I,o}=currentOpt();let t=`${job.name||'Stair job'}${job.addr?'\n'+job.addr:''}\nAll dimensions in mm\n\n`;{const tb=tbVals();if(tb)t+=TB_LABS.map(l=>`${l}: ${tb[l]||'not filled in'}`).join('\n')+'\n\n'}
+  for(const d of dims())t+=`${dimName(d)||'Dimension'}: ${num(d.v)!=null?fmt(d.v):'not measured'}\n`;
+  if(o)t+=`\nStair: ${o.n} risers @ ${o.R.toFixed(1)}, ${o.n-1} goings @ ${o.G}, total going ${Math.round(o.tg)}, pitch ${o.ang.toFixed(1)} deg, 2R+G ${Math.round(o.rg)}${o.head!=null?`, headroom ${Math.round(o.head)}`:''}\n`;
+  const NN=items().filter(i=>i.t==='n'&&i.s);if(NN.length)t+=`\nOn the drawing:\n${NN.map(n=>'- '+n.s.replace(/\n/g,' ')).join('\n')}\n`;
+  if(job.notes)t+=`\nNotes:\n${job.notes}\n`;const ph=job.photos||[];if(ph.length)t+=`\nPhotos: ${ph.length}${ph.some(x=>x.cap)?'\n'+ph.filter(x=>x.cap).map(x=>'- '+x.cap).join('\n'):''}\n`;return t}
+async function copyText(){try{await navigator.clipboard.writeText(measText());toast('Measurements copied')}catch(e){toast('Copy was blocked by the browser')}}
+let jsP=null;function loadPdf(){return jsP||(jsP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='jspdf.umd.min.js';s.onload=()=>res(window.jspdf.jsPDF);s.onerror=()=>{jsP=null;rej()};document.head.appendChild(s)}))}
+async function exportPdf(){toast('Making PDF…');let J;try{J=await loadPdf()}catch(e){return toast('The PDF maker needs internet the first time. Try again when online.')}
+  const doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),c=renderExport(2400);
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(job.name||'Stair job',12,14);doc.setFont('helvetica','normal');doc.setFontSize(10);
+  doc.text(`${job.addr||''}${job.addr?'   ·   ':''}${new Date().toLocaleDateString('en-AU')}   ·   All dimensions in mm`,12,20);
+  const aw=188,ah=176,r=Math.min(aw/c.width,ah/c.height);doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',12,26,c.width*r,c.height*r);
+  let y=30;const X=206;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Measurements',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
+  for(const d of dims()){if(y>190)break;doc.text(String(dimName(d)||'Dimension'),X,y);doc.text(num(d.v)!=null?fmt(d.v):'—',286,y,{align:'right'});y+=5}
+  {const NN=items().filter(i=>i.t==='n'&&i.s);if(NN.length&&y<180){y+=3;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('On the drawing',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
+    for(const n of NN){if(y>192)break;const L=doc.splitTextToSize(n.s.replace(/\n/g,' '),80).slice(0,2);doc.text(L,X,y);y+=5*L.length}}}
+  const {o}=currentOpt();if(o&&y<170){y+=4;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Stair',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
+    for(const [k,v] of [['Risers',`${o.n} @ ${o.R.toFixed(1)}`],['Goings',`${o.n-1} @ ${o.G}`],['Total going',Math.round(o.tg)],['Pitch',o.ang.toFixed(1)+' deg'],['2R + G',Math.round(o.rg)],...(o.head!=null?[['Headroom',Math.round(o.head)]]:[])]){doc.text(k,X,y);doc.text(String(v),286,y,{align:'right'});y+=5}}
+  if(job.notes&&y<185){y+=4;doc.setFont('helvetica','bold');doc.text('Notes',X,y);y+=5;doc.setFont('helvetica','normal');doc.text(doc.splitTextToSize(job.notes,80).slice(0,Math.floor((200-y)/4.5)),X,y)}
+  const ph=(job.photos||[]).filter(x=>job.imgs[x.k]);for(let i=0;i<ph.length;i+=2){doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(`${job.name||'Stair job'}: photos`,12,14);
+    for(let k=0;k<2&&i+k<ph.length;k++){const x=ph[i+k],src=job.imgs[x.k],im=await new Promise(r=>{const e=new Image();e.onload=()=>r(e);e.onerror=()=>r(null);e.src=src});if(!im)continue;
+      const bw=132,bh=160,r=Math.min(bw/im.naturalWidth,bh/im.naturalHeight),X=12+k*141;doc.addImage(src,'JPEG',X,22,im.naturalWidth*r,im.naturalHeight*r);
+      doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(doc.splitTextToSize(`${i+k+1}. ${x.cap||'Photo'}  (${new Date(x.ts).toLocaleString('en-AU',{dateStyle:'short',timeStyle:'short'})})`,bw),X,22+im.naturalHeight*r+6)}}
+  await saveFile(fname('pdf'),doc.output('blob'))}
+$('#exportPop').addEventListener('click',async e=>{const k=e.target.closest('[data-ex]')?.dataset.ex;if(!k)return;closePops();
+  if(k==='copy')return copyText();if(k==='pdf')return exportPdf();
+  const c=renderExport(3000);if(k==='png'){await saveFile(fname('png'),await toBlob(c,'image/png'));return}
+  $('#imgViewImg').src=c.toDataURL('image/png');$('#imgView').classList.add('open')});
+$('#imgViewX').onclick=()=>$('#imgView').classList.remove('open');
+
+/* ---------- toast, resize, theme ---------- */
+let toT;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toT);toT=setTimeout(()=>el.classList.remove('show'),2600)}
+function resize(){W=stage.clientWidth;H=stage.clientHeight;dpr=Math.min(window.devicePixelRatio||1,3);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);req()}
+const ro=new ResizeObserver(resize);ro.observe(stage);
+const themeObs=new MutationObserver(()=>{renderSwatches();req()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+mq.addEventListener?.('change',()=>{renderSwatches();req()});
+document.fonts?.ready?.then(req);
+
+/* ---------- job photos ---------- */
+let delPhoto=null;
+async function shrink(f){const url=URL.createObjectURL(f);try{const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=url});
+  const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);return{src:c.toDataURL('image/jpeg',.82),w:c.width,h:c.height}}finally{URL.revokeObjectURL(url)}}
+function renderPhotos(){const el=$('#pPhotos'),P=job.photos||(job.photos=[]);
+  let h=`<h3>Photos of this job (${P.length})</h3><button class="btn pri wide" id="phAdd" style="margin:0 0 14px"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Take a photo</button><button class="btn wide" id="phLib" style="margin:-6px 0 14px">Choose from photo library</button><p class="note" style="margin:-6px 0 14px">New photos go straight onto the drawing board and are also kept here.</p>`;
+  h+=P.length?`<div class="pgrid">`+P.map(x=>{const src=job.imgs[x.k]||'';return`<div class="ph1" data-pid="${x.id}"><img src="${esc(src)}" alt="${esc(x.cap||'Job photo')}" data-view="${x.id}"><input class="inp" data-cap="${x.id}" value="${esc(x.cap||'')}" placeholder="Add a note">`+
+    (delPhoto===x.id?`<div class="pa"><button data-pdel="${x.id}" style="color:var(--bad)">Delete</button><button data-pkeep="1">Keep</button></div>`:`<div class="pa"><button data-pput="${x.id}">${job.items.some(i=>i.t==='i'&&i.k===x.k)?'Show':'Add to board'}</button><button data-pask="${x.id}" style="color:var(--bad)">Delete</button></div>`)+`</div>`}).join('')+`</div>`
+    :`<p class="note">No photos yet. Tap the button to use the iPad camera or pick from your library. Photos stay with this job and go into its PDF.</p>`;
+  el.innerHTML=h}
+$('#pPhotos').addEventListener('click',e=>{const t=e.target.closest('button,img');if(!t)return;const d=t.dataset;
+  if(t.id==='phAdd')return $('#camIn').click();if(t.id==='phLib')return $('#photoIn').click();
+  if(d.view){const x=job.photos.find(p=>p.id===d.view);if(x){$('#imgViewImg').src=job.imgs[x.k];$('#imgView').classList.add('open')}return}
+  if(d.pask){delPhoto=d.pask;renderPhotos();return}if(d.pkeep){delPhoto=null;renderPhotos();return}
+  if(d.pdel){const x=job.photos.find(p=>p.id===d.pdel);job.photos=job.photos.filter(p=>p!==x);if(x){if(job.items.some(i=>i.t==='i'&&i.k===x.k)){pushUndo();job.items=job.items.filter(i=>!(i.t==='i'&&i.k===x.k));sel.clear()}delete job.imgs[x.k]}delPhoto=null;changed();renderPhotos();return}
+  if(d.pput){const x=job.photos.find(p=>p.id===d.pput);if(!x)return;const on=job.items.find(i=>i.t==='i'&&i.k===x.k);if(on){goTo(on);return}const im=getImg(x.k)||(()=>{const e=new Image();e.onload=req;e.src=job.imgs[x.k];imgs.set(job.id+x.k,e);return e})();
+    const ar=(im.naturalHeight||3)/(im.naturalWidth||4),w=Math.min(600,W*.5)/view.z,h=w*ar,[cx,cy]=toW(W/2-(W>760?200:0),H/2);pushUndo();job.items.unshift({t:'i',id:rid(),k:x.k,at:[cx-w/2,cy-h/2],w,h});changed();toast('Photo placed on the drawing. Draw over it to mark it up.')}});
+$('#pPhotos').addEventListener('input',e=>{const id=e.target.dataset.cap;if(!id)return;const x=job.photos.find(p=>p.id===id);if(x){x.cap=e.target.value;markDirty()}});
+$('#pPhotos').addEventListener('focusout',e=>{if(e.target.dataset.cap)renderJobs()});
+$('#photoIn').addEventListener('change',e=>addPhotos(e,true));
+async function addPhotos(e,onBoard){const fs=[...e.target.files];e.target.value='';if(!fs.length)return;toast(fs.length>1?`Adding ${fs.length} photos…`:'Adding photo…');
+  const added=[];for(const f of fs){try{const r=await shrink(f),k=rid();job.imgs[k]=r.src;const el=new Image();el.onload=req;el.src=r.src;imgs.set(job.id+k,el);
+    (job.photos||(job.photos=[])).push({id:rid(),k,cap:'',ts:Date.now()});added.push({k,ar:r.h/r.w})}catch(err){}}
+  if(!added.length){toast('Could not open that photo');return}
+  if(onBoard){pushUndo();const pw=$('#panel').classList.contains('open')&&W>760?400:0,w=Math.min(520,(W-pw)*.5)/view.z,gap=24/view.z,tot=added.length*w+(added.length-1)*gap;
+    let [cx,cy]=toW((W-pw)/2,H/2),x=cx-tot/2;const ids=[];for(const a of added){const h=w*a.ar,it={t:'i',id:rid(),k:a.k,at:[x,cy-h/2],w,h};job.items.unshift(it);ids.push(it.id);x+=w+gap}
+    sel=new Set(ids);setTool('select');sel=new Set(ids);if(W<=760)closePanel();changed()}else markDirty();
+  renderPhotos();renderJobs();toast(onBoard?(added.length>1?`${added.length} photos on the board. Drag to move, corner to resize.`:'Photo on the board. Drag to move, pull the corner to resize, draw over it to mark up.'):`${added.length} photo${added.length===1?'':'s'} added`)}
+$('#bPhotos').onclick=()=>openPanel('photos');
+
+/* ---------- start ---------- */
+function sampleJob(){const j=newJob('First job');j.sample=true;j.addr='';return j}
+async function boot(){resize();setPencilOnly(ls.get('stair-pencil')==='1');renderSwatches();setTool('line');
+  try{jobs=await idb.all()||[]}catch(e){try{jobs=JSON.parse(ls.get('stair-sketch-jobs')||'[]')}catch(_){jobs=[]}}
+  let first=false;if(!jobs.length){jobs=[sampleJob()];first=true}
+  jobs=jobs.map(j=>{if(j.name==='Sample: straight stair'||(j.sample&&j.items.some(i=>i.t==='pl'))){const n=sampleJob();n.id=j.id;n.sample=false;n.updated=Date.now();idb.put(JSON.parse(JSON.stringify(n))).catch(()=>{});setTimeout(()=>pushJob(n),4000);return n}if(!j.photos)j.photos=[];return j});
+  const last=ls.get('stair-last');openJob(jobs.find(j=>j.id===last)||[...jobs].sort((a,b)=>b.updated-a.updated)[0]);
+  if(first){setTool('line');refreshTop();saveLocal();toast('Draw the area with the line or rectangle tool, then measure it with the measure tool.')}
+  setSync(cloud?'Synced':'Saved on this device');initCloud()}
+addEventListener('offline',()=>setSync('Offline · saved on this iPad'));
+addEventListener('online',()=>{setSync('Back online · syncing');for(const j of jobs)if(!j.sample)pushJob(j)});
+setTimeout(()=>loadPdf().catch(()=>{}),2500);
+/* PWA: offline app shell, persistent storage, backups */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{
+  reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('A new version is ready. Close the app and open it again to use it.')})})}).catch(()=>{})})}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('#jobs').addEventListener('click',e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(!k)return;
+  if(k==='export'){saveLocal();saveFile(`stair-sketch-backup-${today()}.json`,JSON.stringify({app:'stair-sketch',saved:Date.now(),jobs},null,0))}
+  else if(k==='login')showLogin();else if(k==='logout'){sbSignedOut();toast('Signed out. Jobs stay on this iPad.')}
+  else $('#backupIn').click()});
+$('#backupIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text()),list=Array.isArray(d)?d:d.jobs;if(!Array.isArray(list))throw 0;let n=0;
+    for(const j of list){if(!j||!j.id||!Array.isArray(j.items))continue;const l=jobs.find(x=>x.id===j.id);if(l&&l.updated>=j.updated)continue;
+      if(!j.imgs)j.imgs={};if(!j.photos)j.photos=[];if(l)Object.assign(l,j);else jobs.push(j);await idb.put(JSON.parse(JSON.stringify(l||j))).catch(()=>{});n++}
+    renderJobs();if(job)openJob(jobs.find(x=>x.id===job.id)||job);toast(n?`Restored ${n} job${n===1?'':'s'}`:'Those jobs are already up to date')}
+  catch(err){toast('That file is not a Stair Sketch backup')}});
+
+/* PWA: shared team sync through Supabase (one team login). Config comes from stair-sync/config.json via build.py. */
+const SB=null;
+const sbAuth={get(){try{return JSON.parse(ls.get('stair-sb-auth')||'null')}catch(e){return null}},set(a){ls.set('stair-sb-auth',a?JSON.stringify(a):'')}};
+function sbKeep(d){const a={access:d.access_token,refresh:d.refresh_token,exp:Date.now()+(d.expires_in||3600)*1000,email:(d.user&&d.user.email)||(sbAuth.get()||{}).email||''};sbAuth.set(a);return a}
+let sbRefreshing=null;
+async function sbToken(){let a=sbAuth.get();if(!a)return null;if(Date.now()<a.exp-60000)return a.access;
+  if(!sbRefreshing)sbRefreshing=(async()=>{const r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:a.refresh})});
+    if(r.status===400||r.status===401||r.status===403){sbSignedOut();return null}if(!r.ok)throw new Error('refresh '+r.status);return sbKeep(await r.json()).access})().finally(()=>{sbRefreshing=null});
+  return sbRefreshing}
+async function sbFetch(path,opt={}){const t=await sbToken();if(!t)throw new Error('signed out');
+  const r=await fetch(SB.url+path,{...opt,headers:{apikey:SB.key,Authorization:'Bearer '+t,...(opt.headers||{})}});if(!r.ok)throw new Error(path.split('?')[0]+' '+r.status);return r}
+async function sbLogin(email,password){const r=await fetch(SB.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+  if(r.status===400||r.status===401)throw new Error('bad');if(!r.ok)throw new Error('net');sbKeep(await r.json())}
+function sbSignedOut(){sbAuth.set(null);cloud=null;setSync('Saved on this iPad · signed out of team sync');renderJobs()}
+const sbJob=id=>'/rest/v1/jobs?id=eq.'+encodeURIComponent(id);
+const sbImg=(id,k)=>encodeURIComponent(id)+'/'+encodeURIComponent(k);
+async function sbUpsert(row){await sbFetch('/rest/v1/jobs?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)})}
+const cloudApi={doc(p){const id=p.split('/').pop();return{delete:()=>sbUpsert({id,updated:Date.now(),deleted:true,data:{}})}}};
+
+const writing=new Map();
+async function pushJob(j){if(!cloud||!j||j.sample)return;
+  if(writing.get(j.id)){writing.set(j.id,2);return}writing.set(j.id,1);
+  try{const {imgs:im,imgSent,...rest}=j;
+    for(const k of Object.keys(im||{})){if(j.imgSent&&j.imgSent[k])continue;
+      await sbFetch('/storage/v1/object/photos/'+sbImg(j.id,k),{method:'POST',headers:{'Content-Type':'text/plain','x-upsert':'true'},body:im[k]});(j.imgSent||(j.imgSent={}))[k]=1}
+    await sbUpsert({id:j.id,updated:j.updated,deleted:false,data:rest});
+    idb.put(JSON.parse(JSON.stringify(j))).catch(()=>{});
+    if(j===job)setSync('Saved '+hm()+' · shared with the team');
+  }catch(e){if(j===job)setSync(navigator.onLine?'Saved on this iPad · will share when it can':'Offline · saved on this iPad')}
+  const again=writing.get(j.id)===2;writing.delete(j.id);if(again)pushJob(j)}
+
+let syncing=false;
+async function syncAll(){if(!cloud||syncing||!navigator.onLine)return;syncing=true;let changedCur=false;
+  try{const rows=await (await sbFetch('/rest/v1/jobs?select=id,updated,deleted')).json();const remote=new Map(rows.map(r=>[r.id,r]));
+    for(const r of rows){let l=jobs.find(j=>j.id===r.id);
+      if(r.deleted){if(l&&l.updated<=r.updated){jobs=jobs.filter(x=>x!==l);idb.del(l.id).catch(()=>{});if(job===l){if(!jobs.length)jobs.push(newJob('New job'));openJob(jobs[0])}}continue}
+      if(l&&l.updated>=r.updated)continue;
+      const got=(await (await sbFetch(sbJob(r.id)+'&select=data')).json())[0];if(!got||!got.data||!Array.isArray(got.data.items))continue;
+      const j=got.data;j.updated=r.updated;j.imgs=(l&&l.imgs)||{};j.imgSent={};for(const k of Object.keys(j.imgs))j.imgSent[k]=1;if(!j.photos)j.photos=[];
+      for(const it of [...j.items.filter(i=>i.t==='i'),...j.photos])if(it.k&&!j.imgs[it.k]){try{j.imgs[it.k]=await (await sbFetch('/storage/v1/object/authenticated/photos/'+sbImg(r.id,it.k))).text();j.imgSent[it.k]=1}catch(e){}}
+      if(l){l.view&&(j.view=l.view);Object.assign(l,j)}else{jobs.push(j);l=j}
+      await idb.put(JSON.parse(JSON.stringify(l))).catch(()=>{});if(job===l)changedCur=true}
+    if(rows.some(r=>!r.deleted)&&jobs.some(j=>!j.sample)){const sm=jobs.filter(j=>j.sample);if(sm.length){jobs=jobs.filter(j=>!j.sample);for(const j of sm)idb.del(j.id).catch(()=>{});if(sm.includes(job))openJob([...jobs].sort((a,b)=>b.updated-a.updated)[0])}}
+    if(changedCur){const v={...view};openJob(job);view=v;req()}
+    for(const j of jobs){const r=remote.get(j.id);if(!j.sample&&(!r||(!r.deleted&&j.updated>r.updated)))pushJob(j)}
+    setSync('Synced with the team '+hm());renderJobs();
+  }catch(e){if(cloud)setSync('Saved on this iPad · team sync will retry')}
+  syncing=false}
+
+async function initCloud(){if(!SB)return;if(!sbAuth.get()){if(!ls.get('stair-sb-skip'))setTimeout(showLogin,600);return}cloud={db:cloudApi,team:true};renderJobs();await syncAll()}
+function teamNote(){if(!SB)return'';const a=sbAuth.get();
+  return a?`<p class="note">Team sync is on (${esc(a.email||'team login')}). Everyone signed in sees the same jobs. Changes made offline go up when the iPad is back online.</p><button class="btn wide" data-bk="logout">Sign out of team sync</button>`
+    :`<p class="note">Team sync is off. Sign in with the team login to share jobs with everyone.</p><button class="btn wide pri" data-bk="login">Sign in to team sync</button>`}
+function showLogin(){if(!SB||sbAuth.get())return;$('#loginErr').textContent='';$('#lgEmail').value=(sbAuth.get()||{}).email||ls.get('stair-sb-email')||'';$('#lgPw').value='';openModal($('#loginModal'));setTimeout(()=>($('#lgEmail').value?$('#lgPw'):$('#lgEmail')).focus(),60)}
+$('#loginModal').addEventListener('submit',async e=>{e.preventDefault();const email=$('#lgEmail').value.trim(),pw=$('#lgPw').value;if(!email||!pw)return;
+  if(!navigator.onLine){$('#loginErr').textContent='You need internet to sign in the first time.';return}
+  $('#lgGo').disabled=true;$('#loginErr').textContent='Signing in…';
+  try{await sbLogin(email,pw);ls.set('stair-sb-email',email);ls.set('stair-sb-skip','');closeModals();toast('Signed in. Your jobs are now shared with the team.');await initCloud()}
+  catch(err){$('#loginErr').textContent=err.message==='bad'?'That email or password is not right.':'Could not reach the server. Check the internet and try again.'}
+  $('#lgGo').disabled=false});
+$('#lgLater').onclick=()=>{ls.set('stair-sb-skip','1');closeModals()};
+addEventListener('online',()=>syncAll());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncAll()});
+setInterval(()=>{if(document.visibilityState==='visible')syncAll()},45000);
+
+boot();
+}
+</script>
+</body>
+</html>
