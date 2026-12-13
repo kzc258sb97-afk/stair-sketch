@@ -333,9 +333,10 @@ async function initCloudArtifact(){try{const c=window.claude;if(!c||!c.use)retur
 }catch(e){}}
 
 /* ---------- jobs ---------- */
-function newJob(name){return{id:rid(),name:name||'New job',addr:'',notes:'',created:Date.now(),updated:Date.now(),items:[{...Tx([0,0],CHECK,17),lock:true},tbItem([0,215])],imgs:{},photos:[],calc:{},view:{x:30,y:130,z:1}}}
-function openJob(j){j.items=j.items||[];for(const it of j.items)if(it.t==='x'&&/^Measure on site:/.test(it.s||''))it.lock=true;
-  {const ck=j.items.find(it=>it.t==='x'&&it.lock&&/^Measure on site:/.test(it.s||''));const tbi=j.items.find(i=>i.tb);if(tbi&&tbFix(tbi))j.updated=Date.now();if(ck&&!tbi){const n=ck.s.split('\n').length;j.items.splice(j.items.indexOf(ck)+1,0,tbItem([ck.at[0],ck.at[1]+n*ck.z*1.25+12]));j.updated=Date.now()}}job=j;ls.set('stair-last',j.id);past=[];future=[];sel.clear();presetLab=null;
+function newJob(name){return{id:rid(),name:name||'New job',addr:'',notes:'',created:Date.now(),updated:Date.now(),items:[{...Tx([0,0],CHECK,17),lock:true},tbItem([0,215]),{...Tx([0,355],BAL,17),lock:true,bal:true}],imgs:{},photos:[],calc:{},view:{x:30,y:130,z:1}}}
+function openJob(j){j.items=j.items||[];for(const it of j.items)if(it.t==='x'&&CK_RE.test(it.s||'')){it.lock=true;if(/^Measure on site:/.test(it.s)){it.s=it.s.replace(/^Measure on site:/,'Stair measurement checklist:');j.updated=Date.now()}}
+  {const ck=j.items.find(it=>it.t==='x'&&it.lock&&CK_RE.test(it.s||''));const tbi=j.items.find(i=>i.tb);if(tbi&&tbFix(tbi))j.updated=Date.now();if(ck&&!tbi){const n=ck.s.split('\n').length;j.items.splice(j.items.indexOf(ck)+1,0,tbItem([ck.at[0],ck.at[1]+n*ck.z*1.25+12]));j.updated=Date.now()}
+    const tb2=j.items.find(i=>i.tb);if(tb2&&!j.items.some(i=>i.bal)){const n=tb2.s.split('\n').length;j.items.splice(j.items.indexOf(tb2)+1,0,{...Tx([tb2.at[0],tb2.at[1]+n*tb2.z*1.25+20],BAL,ck?ck.z:17),lock:true,bal:true});j.updated=Date.now()}}job=j;ls.set('stair-last',j.id);past=[];future=[];sel.clear();presetLab=null;
   for(const [k,src] of Object.entries(j.imgs||{}))if(!imgs.has(j.id+k)){const im=new Image();im.onload=req;im.src=src;imgs.set(j.id+k,im)}
   if(j.view)view={...j.view};else fitView();refreshTop();renderPanel();renderJobs();req()}
 function refreshTop(){$('#jobName').textContent=job?.name||'Untitled';$('#bUndo').disabled=!past.length;$('#bRedo').disabled=!future.length;
@@ -724,7 +725,9 @@ $('#insertPop').addEventListener('click',e=>{const k=e.target.closest('[data-ins
   if(k==='photo')return $('#fileIn').click();if(k==='camera')return $('#camIn').click();const T=templates[k]();stamp(T)});
 $('#fileIn').addEventListener('change',e=>addPhotos(e,true));$('#camIn').addEventListener('change',e=>addPhotos(e,true));
 const S=.25;
-const CHECK='Measure on site:\n☐ Floor to floor, finished levels\n☐ Upper floor depth (floor + joist + ceiling)\n☐ Opening length and width\n☐ Available run, wall to wall\n☐ Ceiling height under the opening\n☐ Floor finishes still to go down\n☐ Windows, doors, services in the way\n☐ Photos of the opening and walls';
+const CK_RE=/^(Measure on site|Stair measurement checklist):/;
+const BAL='Balustrade checklist:\n☐ Balustrade lengths\n☐ Nib wall height\n☐ Balustrade offset\n☐ Balustrade height\n☐ Photos of area\n☐ Wall fixing type?';
+const CHECK='Stair measurement checklist:\n☐ Floor to floor, finished levels\n☐ Upper floor depth (floor + joist + ceiling)\n☐ Opening length and width\n☐ Available run, wall to wall\n☐ Ceiling height under the opening\n☐ Floor finishes still to go down\n☐ Windows, doors, services in the way\n☐ Photos of the opening and walls';
 const Ln=(a,b,o={})=>({t:'l',id:rid(),a:[a[0],a[1]],b:[b[0],b[1]],c:'ink',w:2,...o});
 const Dm=(a,b,lab,v,o={})=>({t:'d',id:rid(),a:[a[0],a[1]],b:[b[0],b[1]],off:0,lab,v:v==null||v===''?'':Math.round(v*10)/10,...o});
 const Tx=(at,s,z=22)=>({t:'x',id:rid(),at,s,z,c:'ink'});
@@ -747,7 +750,7 @@ const templates={
   ushape(){const w=900*S,f=2200*S,g=100*S,out=[];out.push(...rect(0,0,w,f,{w:2}),...rect(0,-w,2*w+g,w,{w:2}),...rect(w+g,0,w,f,{w:2}));
     out.push(Dm([-180*S,0],[-180*S,f],'other','',{name:'Flight 1 run'}),Dm([2*w+g+180*S,0],[2*w+g+180*S,f],'other','',{name:'Flight 2 run'}),Dm([0,-w-180*S],[2*w+g,-w-180*S],'other','',{name:'Overall width'}),Dm([0,f+180*S],[w,f+180*S],'width'),Dm([-180*S,-w],[-180*S,0],'other','',{name:'Landing'}));
     out.push(Tx([40*S,f-200*S],'UP',22),Ln([w/2,f-120*S],[w/2,-w/2],{c:'#1d5fd1'}),Ln([w/2,-w/2],[w*1.5+g,-w/2],{c:'#1d5fd1'}),Ln([w*1.5+g,-w/2],[w*1.5+g,f-200*S],{c:'#1d5fd1'}));return out},
-  check(){return[{...Tx([0,0],CHECK,18),lock:true},tbItem([0,225])]},
+  check(){return[{...Tx([0,0],CHECK,18),lock:true},tbItem([0,225]),{...Tx([0,365],BAL,18),lock:true,bal:true}]},
   checkOld(){return[Tx([0,0],'Measure on site:\n☐ Floor to floor, finished levels\n☐ Upper floor depth (floor + joist + ceiling)\n☐ Opening length and width\n☐ Available run, wall to wall\n☐ Ceiling height under the opening\n☐ Floor finishes still to go down\n☐ Windows, doors, services in the way',22)]}};
 function stamp(list,quiet){const b=contentBox(list),ex=contentBox(items());let [cx,cy]=toW(W/2-($('#panel').classList.contains('open')&&W>760?200:0),H/2);let dx=cx-(b[0]+b[2])/2,dy=cy-(b[1]+b[3])/2;
   if(ex){const nb=[b[0]+dx,b[1]+dy,b[2]+dx,b[3]+dy];if(nb[0]<ex[2]&&nb[2]>ex[0]&&nb[1]<ex[3]&&nb[3]>ex[1]){dx=ex[2]+120-b[0];dy=(ex[1]+ex[3])/2-(b[1]+b[3])/2}}
