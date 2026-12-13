@@ -921,14 +921,9 @@ async function buildPdf(J){
   const doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),c=renderExport(2400);
   doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(job.name||'Stair job',12,14);doc.setFont('helvetica','normal');doc.setFontSize(10);
   doc.text(`${job.addr||''}${job.addr?'   ·   ':''}${new Date().toLocaleDateString('en-AU')}   ·   All dimensions in mm${whoLine(job)?'   ·   '+whoLine(job):''}`,12,20);
-  const aw=188,ah=176,r=Math.min(aw/c.width,ah/c.height);doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',12,26,c.width*r,c.height*r);
-  let y=30;const X=206;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Measurements',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-  for(const d of dims()){if(y>190)break;doc.text(String(dimName(d)||'Dimension'),X,y);doc.text(num(d.v)!=null?fmt(d.v):'—',286,y,{align:'right'});y+=5}
-  {const NN=items().filter(i=>i.t==='n'&&i.s);if(NN.length&&y<180){y+=3;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('On the drawing',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-    for(const n of NN){if(y>192)break;const L=doc.splitTextToSize(n.s.replace(/\n/g,' '),80).slice(0,2);doc.text(L,X,y);y+=5*L.length}}}
-  const {o}=currentOpt();if(o&&y<170){y+=4;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Stair',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-    for(const [k,v] of [['Risers',`${o.n} @ ${o.R.toFixed(1)}`],['Goings',`${o.n-1} @ ${o.G}`],['Total going',Math.round(o.tg)],['Pitch',o.ang.toFixed(1)+' deg'],['2R + G',Math.round(o.rg)],...(o.head!=null?[['Headroom',Math.round(o.head)]]:[])]){doc.text(k,X,y);doc.text(String(v),286,y,{align:'right'});y+=5}}
-  if(job.notes&&y<185){y+=4;doc.setFont('helvetica','bold');doc.text('Notes',X,y);y+=5;doc.setFont('helvetica','normal');doc.text(doc.splitTextToSize(job.notes,80).slice(0,Math.floor((200-y)/4.5)),X,y)}
+  const nl=job.notes?doc.splitTextToSize('Notes: '+job.notes.replace(/\n+/g,' · '),273).slice(0,3):[];const aw=273,ah=180-nl.length*4.5,r=Math.min(aw/c.width,ah/c.height),iw=c.width*r,ih=c.height*r;
+  doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',12+(aw-iw)/2,25,iw,ih);
+  if(nl.length){doc.setFontSize(9.5);doc.text(nl,12,25+ih+6)}
   const ph=(job.photos||[]).filter(x=>job.imgs[x.k]);for(let i=0;i<ph.length;i+=2){doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(`${job.name||'Stair job'}: photos`,12,14);
     for(let k=0;k<2&&i+k<ph.length;k++){const x=ph[i+k],src=job.imgs[x.k],im=await new Promise(r=>{const e=new Image();e.onload=()=>r(e);e.onerror=()=>r(null);e.src=src});if(!im)continue;
       const bw=132,bh=160,r=Math.min(bw/im.naturalWidth,bh/im.naturalHeight),X=12+k*141;doc.addImage(src,'JPEG',X,22,im.naturalWidth*r,im.naturalHeight*r);
