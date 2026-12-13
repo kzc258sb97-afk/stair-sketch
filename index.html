@@ -130,7 +130,7 @@ td.x{color:var(--bad);font-weight:600}
   <span id="sync">Saved</span>
 </div>
 <div class="bar" id="topR">
-  <button class="ib" id="bRefresh" title="Refresh the app" style="background:var(--bad);color:#fff"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
+  <button class="ib" id="bRefresh" title="Delete everything drawn on this board" style="background:var(--bad);color:#fff"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span class="lbl">Clear board</span></button>
   <button class="ib" id="bUndo" title="Undo (two-finger tap)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
   <button class="ib" id="bRedo" title="Redo (three-finger tap)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
   <div class="sep"></div>
@@ -218,6 +218,12 @@ td.x{color:var(--bad);font-weight:600}
 </aside>
 
 <div id="scrim"></div>
+<form class="modal" id="clrModal" autocomplete="off">
+  <h3>Delete the board?</h3>
+  <p style="margin:0">You are about to delete the board. Everything drawn on it goes: lines, boxes, measurements, notes, text and photos placed on the board.</p>
+  <p style="margin:8px 0 0;color:var(--muted)">The checklist, the red Top / Bot / Floor to floor / Ceiling height lines and the Photos list stay.</p>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn" id="clrNo">No</button><button type="submit" class="btn danger">Yes, delete</button></div>
+</form>
 <form class="modal" id="dimModal" autocomplete="off">
   <h3>Dimension</h3>
   <div class="chips" id="dimChips"></div>
@@ -243,7 +249,8 @@ td.x{color:var(--bad);font-weight:600}
   <div class="acts"><span class="sp"></span><button type="button" class="btn" id="shareClose">Close</button><button type="button" class="btn pri" id="shareGo">Share</button></div></div>
 <input type="file" id="backupIn" accept=".json,application/json" hidden>
 <form class="modal" id="loginModal" autocomplete="on"><h3>Team sign in</h3>
-  <p style="margin:0 0 10px;color:var(--muted)">Sign in once with the team login so everyone sees the same jobs. The app still works without internet.</p>
+  <p style="margin:0 0 10px;color:var(--muted)">Sign in once with your own email and password. Everyone sees the same jobs, and each job shows who measured it. The app still works without internet.</p>
+  <input class="inp" id="lgName" autocomplete="name" placeholder="Your name (shown on jobs)" style="margin-bottom:8px">
   <input class="inp" id="lgEmail" type="email" autocomplete="username" placeholder="Team email" style="margin-bottom:8px">
   <input class="inp" id="lgPw" type="password" autocomplete="current-password" placeholder="Password">
   <p id="loginErr" style="margin:8px 0 0;color:#c2410c;min-height:1.2em"></p>
@@ -289,11 +296,14 @@ const idb=(()=>{let p;try{p=new Promise((res,rej)=>{const r=indexedDB.open('stai
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
 let saveT=null,cloudT=null,cloud=null,syncState='local';
 const hm=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-async function saveNow(){if(!job)return;clearTimeout(saveT);clearTimeout(cloudT);delete job.sample;job.updated=Date.now();setSync('Saving…');await saveLocal();await pushJob(job);
+let ME=null;
+function stampWho(j){if(!ME||!j)return;const w={name:ME.name,email:ME.email,ts:Date.now()};j.by=j.by||{};if(!j.by.created)j.by.created=w;j.by.edited=w}
+function whoLine(j){const b=j&&j.by;if(!b||!b.created)return'';const e=b.edited&&b.edited.email!==b.created.email?b.edited:null;return'Measured by '+b.created.name+(e?' · last edited by '+e.name:'')}
+async function saveNow(){if(!job)return;stampWho(job);clearTimeout(saveT);clearTimeout(cloudT);delete job.sample;job.updated=Date.now();setSync('Saving…');await saveLocal();await pushJob(job);
   toast(cloud?'Saved and shared with the team':'Saved on this iPad');for(const f of saveHooks)try{await f(job)}catch(e){}}
 const saveHooks=[];
 function setSync(t){$('#sync').textContent=t}
-function markDirty(){if(!job)return;job.updated=Date.now();delete job.sample;setSync('Saving…');clearTimeout(saveT);saveT=setTimeout(saveLocal,500);clearTimeout(cloudT);cloudT=setTimeout(()=>pushJob(job),2500)}
+function markDirty(){if(!job)return;stampWho(job);job.updated=Date.now();delete job.sample;setSync('Saving…');clearTimeout(saveT);saveT=setTimeout(saveLocal,500);clearTimeout(cloudT);cloudT=setTimeout(()=>pushJob(job),2500)}
 async function saveLocal(){if(!job)return;job.view={...view};
   try{await idb.put(JSON.parse(JSON.stringify(job)));setSync(cloud?'Saved '+hm()+' · syncing':'Saved '+hm()+' on this device')}
   catch(e){ls.set('stair-sketch-jobs',JSON.stringify(jobs))?setSync('Saved on this device'):setSync('Not saved: storage full')}}
@@ -688,7 +698,9 @@ function renderSwatches(){const T=TT();const sd=$('#styleDot');if(sd)sd.style.ba
 $('#colors').addEventListener('click',e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;color=c;renderSwatches();
   if(sel.size){pushUndo();for(const it of items())if(sel.has(it.id)&&it.t!=='i'&&it.t!=='d'){it.c=c}changed()}});
 $('#sizes').addEventListener('click',e=>{const s=e.target.closest('[data-s]')?.dataset.s;if(s==null)return;size=+s;renderSwatches()});
-$('#bRefresh').onclick=async()=>{toast('Saving and refreshing…');try{await saveNow()}catch(e){}try{const r=await navigator.serviceWorker?.getRegistration?.();if(r)await r.update()}catch(e){}setTimeout(()=>location.reload(),300)};
+$('#bRefresh').onclick=()=>{if(!job)return;openModal($('#clrModal'))};
+$('#clrNo').onclick=closeModals;
+$('#clrModal').addEventListener('submit',e=>{e.preventDefault();pushUndo();job.items=job.items.filter(i=>i.lock||i.tb);sel.clear();closeModals();changed();toast('Board cleared. Tap undo to bring it back.')});
 $('#bSave').onclick=saveNow;$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bPencil').onclick=()=>{setPencilOnly(!pencilOnly);toast(pencilOnly?'Only Apple Pencil draws. Use fingers to move, zoom and select.':'Fingers draw too. Use two fingers to move and zoom.')};
 $('#zIn').onclick=()=>zoomAt(W/2,H/2,view.z*1.25);$('#zOut').onclick=()=>zoomAt(W/2,H/2,view.z/1.25);$('#zFit').onclick=()=>fitView();
 $('#bannerX').onclick=()=>{presetLab=null;refreshTop()};
@@ -860,7 +872,7 @@ $('#jobs').addEventListener('click',e=>{if(!e.target.closest('[data-bkx]'))retur
 let confirmDel=null;
 function renderJobs(){if(!$('#jobs').classList.contains('open'))return;const L=[...jobs].sort((a,b)=>b.updated-a.updated);
   $('#jobList').innerHTML=L.map(j=>{const nd=j.items.filter(i=>i.t==='d').length,np=(j.photos||[]).length,dt=new Date(j.updated).toLocaleDateString(undefined,{day:'numeric',month:'short'});
-    return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}</b><small>${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
+    return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}</b><small>${whoLine(j)?esc(whoLine(j))+'<br>':''}${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
     (confirmDel===j.id?`<button class="btn danger" data-del="${j.id}">Delete</button><button class="btn" data-nodel="1">Keep</button>`:`<button class="ib" data-dup="${j.id}" title="Duplicate"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button><button class="ib" data-ask="${j.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>`)+`</div>`}).join('')+
     `<p class="note">Jobs are saved on this iPad and work without internet. Make a backup now and then, and keep it in Files or Google Drive.</p>${teamNote()}<button class="btn wide" data-bk="export">Back up all jobs</button><button class="btn wide" data-bk="import">Restore from a backup</button>`}
 $('#jobList').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
@@ -868,7 +880,7 @@ $('#jobList').addEventListener('click',async e=>{const t=e.target.closest('butto
   else if(d.ask){confirmDel=d.ask;renderJobs()}else if(d.nodel){confirmDel=null;renderJobs()}
   else if(d.del){const j=jobs.find(x=>x.id===d.del);jobs=jobs.filter(x=>x!==j);confirmDel=null;idb.del(j.id).catch(()=>{});
     if(cloud&&!j.sample)cloud.db.doc(`data/users/${cloud.uid}/${j.id}`).delete().catch(()=>{});if(!jobs.length)jobs.push(newJob('New job'));if(job===j)openJob(jobs[0]);renderJobs()}
-  else if(d.dup){const j=jobs.find(x=>x.id===d.dup),c=JSON.parse(JSON.stringify(j));Object.assign(c,{id:rid(),name:(j.name||'Job')+' copy',created:Date.now(),updated:Date.now(),imgSent:{}});delete c.sample;
+  else if(d.dup){const j=jobs.find(x=>x.id===d.dup),c=JSON.parse(JSON.stringify(j));Object.assign(c,{id:rid(),name:(j.name||'Job')+' copy',created:Date.now(),updated:Date.now(),imgSent:{}});delete c.sample;delete c.by;stampWho(c);
     jobs.push(c);openJob(c);markDirty();renderJobs()}});
 $('#bJobs').onclick=()=>{const p=$('#jobs'),o=!p.classList.contains('open');p.classList.toggle('open',o);if(o){if(W<=760)closePanel();confirmDel=null;renderJobs()}};
 $('#jobsX').onclick=()=>$('#jobs').classList.remove('open');
@@ -895,7 +907,7 @@ async function saveFile(filename,data){
 $('#shareGo').onclick=async()=>{const f=shareFile;if(!f)return;try{await navigator.share({files:[f],title:f.name})}catch(e){if(e&&e.name!=='AbortError')toast('Sharing did not work. Try again.')}closeModals()};
 $('#shareClose').onclick=closeModals;
 
-function measText(){const {I,o}=currentOpt();let t=`${job.name||'Stair job'}${job.addr?'\n'+job.addr:''}\nAll dimensions in mm\n\n`;{const tb=tbVals();if(tb)t+=TB_LABS.map(l=>`${l}: ${tb[l]||'not filled in'}`).join('\n')+'\n\n'}
+function measText(){const {I,o}=currentOpt();let t=`${job.name||'Stair job'}${job.addr?'\n'+job.addr:''}${whoLine(job)?'\n'+whoLine(job):''}\nAll dimensions in mm\n\n`;{const tb=tbVals();if(tb)t+=TB_LABS.map(l=>`${l}: ${tb[l]||'not filled in'}`).join('\n')+'\n\n'}
   for(const d of dims())t+=`${dimName(d)||'Dimension'}: ${num(d.v)!=null?fmt(d.v):'not measured'}\n`;
   if(o)t+=`\nStair: ${o.n} risers @ ${o.R.toFixed(1)}, ${o.n-1} goings @ ${o.G}, total going ${Math.round(o.tg)}, pitch ${o.ang.toFixed(1)} deg, 2R+G ${Math.round(o.rg)}${o.head!=null?`, headroom ${Math.round(o.head)}`:''}\n`;
   const NN=items().filter(i=>i.t==='n'&&i.s);if(NN.length)t+=`\nOn the drawing:\n${NN.map(n=>'- '+n.s.replace(/\n/g,' ')).join('\n')}\n`;
@@ -905,7 +917,7 @@ let jsP=null;function loadPdf(){return jsP||(jsP=new Promise((res,rej)=>{const s
 async function exportPdf(){toast('Making PDF…');let J;try{J=await loadPdf()}catch(e){return toast('The PDF maker needs internet the first time. Try again when online.')}
   const doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),c=renderExport(2400);
   doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(job.name||'Stair job',12,14);doc.setFont('helvetica','normal');doc.setFontSize(10);
-  doc.text(`${job.addr||''}${job.addr?'   ·   ':''}${new Date().toLocaleDateString('en-AU')}   ·   All dimensions in mm`,12,20);
+  doc.text(`${job.addr||''}${job.addr?'   ·   ':''}${new Date().toLocaleDateString('en-AU')}   ·   All dimensions in mm${whoLine(job)?'   ·   '+whoLine(job):''}`,12,20);
   const aw=188,ah=176,r=Math.min(aw/c.width,ah/c.height);doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',12,26,c.width*r,c.height*r);
   let y=30;const X=206;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Measurements',X,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
   for(const d of dims()){if(y>190)break;doc.text(String(dimName(d)||'Dimension'),X,y);doc.text(num(d.v)!=null?fmt(d.v):'—',286,y,{align:'right'});y+=5}
@@ -995,7 +1007,8 @@ $('#backupIn').addEventListener('change',async e=>{const f=e.target.files[0];e.t
 /* PWA: shared team sync through Supabase (one team login). Config comes from stair-sync/config.json via build.py. */
 const SB=null;
 const sbAuth={get(){try{return JSON.parse(ls.get('stair-sb-auth')||'null')}catch(e){return null}},set(a){ls.set('stair-sb-auth',a?JSON.stringify(a):'')}};
-function sbKeep(d){const a={access:d.access_token,refresh:d.refresh_token,exp:Date.now()+(d.expires_in||3600)*1000,email:(d.user&&d.user.email)||(sbAuth.get()||{}).email||''};sbAuth.set(a);return a}
+function sbKeep(d,name){const o=sbAuth.get()||{},md=(d.user&&d.user.user_metadata)||{};const a={access:d.access_token,refresh:d.refresh_token,exp:Date.now()+(d.expires_in||3600)*1000,email:(d.user&&d.user.email)||o.email||''};
+  a.name=name||o.name||md.display_name||md.full_name||md.name||a.email.split('@')[0];sbAuth.set(a);ME={name:a.name,email:a.email};return a}
 let sbRefreshing=null;
 async function sbToken(){let a=sbAuth.get();if(!a)return null;if(Date.now()<a.exp-60000)return a.access;
   if(!sbRefreshing)sbRefreshing=(async()=>{const r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:a.refresh})});
@@ -1003,9 +1016,9 @@ async function sbToken(){let a=sbAuth.get();if(!a)return null;if(Date.now()<a.ex
   return sbRefreshing}
 async function sbFetch(path,opt={}){const t=await sbToken();if(!t)throw new Error('signed out');
   const r=await fetch(SB.url+path,{...opt,headers:{apikey:SB.key,Authorization:'Bearer '+t,...(opt.headers||{})}});if(!r.ok)throw new Error(path.split('?')[0]+' '+r.status);return r}
-async function sbLogin(email,password){const r=await fetch(SB.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
-  if(r.status===400||r.status===401)throw new Error('bad');if(!r.ok)throw new Error('net');sbKeep(await r.json())}
-function sbSignedOut(){sbAuth.set(null);cloud=null;setSync('Saved on this iPad · signed out of team sync');renderJobs()}
+async function sbLogin(email,password,name){const r=await fetch(SB.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+  if(r.status===400||r.status===401)throw new Error('bad');if(!r.ok)throw new Error('net');sbKeep(await r.json(),name)}
+function sbSignedOut(){sbAuth.set(null);cloud=null;ME=null;setSync('Saved on this iPad · signed out of team sync');renderJobs()}
 const sbJob=id=>'/rest/v1/jobs?id=eq.'+encodeURIComponent(id);
 const sbImg=(id,k)=>encodeURIComponent(id)+'/'+encodeURIComponent(k);
 async function sbUpsert(row){await sbFetch('/rest/v1/jobs?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)})}
@@ -1041,15 +1054,15 @@ async function syncAll(){if(!cloud||syncing||!navigator.onLine)return;syncing=tr
   }catch(e){if(cloud)setSync('Saved on this iPad · team sync will retry')}
   syncing=false}
 
-async function initCloud(){if(!SB)return;if(!sbAuth.get()){if(!ls.get('stair-sb-skip'))setTimeout(showLogin,600);return}cloud={db:cloudApi,team:true};renderJobs();await syncAll()}
+async function initCloud(){if(!SB)return;if(!sbAuth.get()){if(!ls.get('stair-sb-skip'))setTimeout(showLogin,600);return}{const a=sbAuth.get();ME={name:a.name||a.email,email:a.email}}cloud={db:cloudApi,team:true};renderJobs();await syncAll()}
 function teamNote(){if(!SB)return'';const a=sbAuth.get();
-  return a?`<p class="note">Team sync is on (${esc(a.email||'team login')}). Everyone signed in sees the same jobs. Changes made offline go up when the iPad is back online.</p><button class="btn wide" data-bk="logout">Sign out of team sync</button>`
-    :`<p class="note">Team sync is off. Sign in with the team login to share jobs with everyone.</p><button class="btn wide pri" data-bk="login">Sign in to team sync</button>`}
-function showLogin(){if(!SB||sbAuth.get())return;$('#loginErr').textContent='';$('#lgEmail').value=(sbAuth.get()||{}).email||ls.get('stair-sb-email')||'';$('#lgPw').value='';openModal($('#loginModal'));setTimeout(()=>($('#lgEmail').value?$('#lgPw'):$('#lgEmail')).focus(),60)}
-$('#loginModal').addEventListener('submit',async e=>{e.preventDefault();const email=$('#lgEmail').value.trim(),pw=$('#lgPw').value;if(!email||!pw)return;
+  return a?`<p class="note">Signed in as ${esc(a.name||a.email)} (${esc(a.email)}). Everyone signed in sees the same jobs, and your name goes on the jobs you measure. Changes made offline go up when the iPad is back online.</p><button class="btn wide" data-bk="logout">Sign out</button>`
+    :`<p class="note">Team sync is off. Sign in with your own login to share jobs with everyone.</p><button class="btn wide pri" data-bk="login">Sign in to team sync</button>`}
+function showLogin(){if(!SB||sbAuth.get())return;$('#loginErr').textContent='';$('#lgEmail').value=ls.get('stair-sb-email')||'';$('#lgName').value=ls.get('stair-sb-name')||'';$('#lgPw').value='';openModal($('#loginModal'));setTimeout(()=>($('#lgEmail').value?$('#lgPw'):$('#lgEmail')).focus(),60)}
+$('#loginModal').addEventListener('submit',async e=>{e.preventDefault();const email=$('#lgEmail').value.trim(),pw=$('#lgPw').value,nm=$('#lgName').value.trim();if(!nm){$('#loginErr').textContent='Type your name so jobs show who measured them.';return}if(!email||!pw)return;
   if(!navigator.onLine){$('#loginErr').textContent='You need internet to sign in the first time.';return}
   $('#lgGo').disabled=true;$('#loginErr').textContent='Signing in…';
-  try{await sbLogin(email,pw);ls.set('stair-sb-email',email);ls.set('stair-sb-skip','');closeModals();toast('Signed in. Your jobs are now shared with the team.');await initCloud()}
+  try{await sbLogin(email,pw,nm);ls.set('stair-sb-email',email);ls.set('stair-sb-name',nm);ls.set('stair-sb-skip','');closeModals();toast('Signed in. Your jobs are now shared with the team.');await initCloud()}
   catch(err){$('#loginErr').textContent=err.message==='bad'?'That email or password is not right.':'Could not reach the server. Check the internet and try again.'}
   $('#lgGo').disabled=false});
 $('#lgLater').onclick=()=>{ls.set('stair-sb-skip','1');closeModals()};
