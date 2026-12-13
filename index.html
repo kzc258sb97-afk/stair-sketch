@@ -872,7 +872,7 @@ $('#jobs').addEventListener('click',e=>{if(!e.target.closest('[data-bkx]'))retur
 let confirmDel=null;
 function renderJobs(){if(!$('#jobs').classList.contains('open'))return;const L=[...jobs].sort((a,b)=>b.updated-a.updated);
   $('#jobList').innerHTML=L.map(j=>{const nd=j.items.filter(i=>i.t==='d').length,np=(j.photos||[]).length,dt=new Date(j.updated).toLocaleDateString(undefined,{day:'numeric',month:'short'});
-    return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}</b><small>${whoLine(j)?esc(whoLine(j))+'<br>':''}${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
+    return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}${window.jobBadge?window.jobBadge(j):''}</b><small>${whoLine(j)?esc(whoLine(j))+'<br>':''}${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
     (confirmDel===j.id?`<button class="btn danger" data-del="${j.id}">Delete</button><button class="btn" data-nodel="1">Keep</button>`:`<button class="ib" data-dup="${j.id}" title="Duplicate"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button><button class="ib" data-ask="${j.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>`)+`</div>`}).join('')+
     `<p class="note">Jobs are saved on this iPad and work without internet. Make a backup now and then, and keep it in Files or Google Drive.</p>${teamNote()}<button class="btn wide" data-bk="export">Back up all jobs</button><button class="btn wide" data-bk="import">Restore from a backup</button>`}
 $('#jobList').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
@@ -915,6 +915,8 @@ function measText(){const {I,o}=currentOpt();let t=`${job.name||'Stair job'}${jo
 async function copyText(){try{await navigator.clipboard.writeText(measText());toast('Measurements copied')}catch(e){toast('Copy was blocked by the browser')}}
 let jsP=null;function loadPdf(){return jsP||(jsP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='jspdf.umd.min.js';s.onload=()=>res(window.jspdf.jsPDF);s.onerror=()=>{jsP=null;rej()};document.head.appendChild(s)}))}
 async function exportPdf(){toast('Making PDF…');let J;try{J=await loadPdf()}catch(e){return toast('The PDF maker needs internet the first time. Try again when online.')}
+  await saveFile(fname('pdf'),(await buildPdf(J)).output('blob'))}
+async function buildPdf(J){
   const doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),c=renderExport(2400);
   doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(job.name||'Stair job',12,14);doc.setFont('helvetica','normal');doc.setFontSize(10);
   doc.text(`${job.addr||''}${job.addr?'   ·   ':''}${new Date().toLocaleDateString('en-AU')}   ·   All dimensions in mm${whoLine(job)?'   ·   '+whoLine(job):''}`,12,20);
@@ -930,7 +932,7 @@ async function exportPdf(){toast('Making PDF…');let J;try{J=await loadPdf()}ca
     for(let k=0;k<2&&i+k<ph.length;k++){const x=ph[i+k],src=job.imgs[x.k],im=await new Promise(r=>{const e=new Image();e.onload=()=>r(e);e.onerror=()=>r(null);e.src=src});if(!im)continue;
       const bw=132,bh=160,r=Math.min(bw/im.naturalWidth,bh/im.naturalHeight),X=12+k*141;doc.addImage(src,'JPEG',X,22,im.naturalWidth*r,im.naturalHeight*r);
       doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(doc.splitTextToSize(`${i+k+1}. ${x.cap||'Photo'}  (${new Date(x.ts).toLocaleString('en-AU',{dateStyle:'short',timeStyle:'short'})})`,bw),X,22+im.naturalHeight*r+6)}}
-  await saveFile(fname('pdf'),doc.output('blob'))}
+  return doc}
 $('#exportPop').addEventListener('click',async e=>{const k=e.target.closest('[data-ex]')?.dataset.ex;if(!k)return;closePops();
   if(k==='copy')return copyText();if(k==='pdf')return exportPdf();
   const c=renderExport(3000);if(k==='png'){await saveFile(fname('png'),await toBlob(c,'image/png'));return}
@@ -949,7 +951,7 @@ document.fonts?.ready?.then(req);
 let delPhoto=null;
 async function shrink(f){const url=URL.createObjectURL(f);try{const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=url});
   const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);
-  c.getContext('2d').drawImage(im,0,0,c.width,c.height);return{src:c.toDataURL('image/jpeg',.82),w:c.width,h:c.height}}finally{URL.revokeObjectURL(url)}}
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);return{src:c.toDataURL('image/jpeg',.75),w:c.width,h:c.height}}finally{URL.revokeObjectURL(url)}}
 function renderPhotos(){const el=$('#pPhotos'),P=job.photos||(job.photos=[]);
   let h=`<h3>Photos of this job (${P.length})</h3><button class="btn pri wide" id="phAdd" style="margin:0 0 14px"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Take a photo</button><button class="btn wide" id="phLib" style="margin:-6px 0 14px">Choose from photo library</button><p class="note" style="margin:-6px 0 14px">New photos go straight onto the drawing board and are also kept here.</p>`;
   h+=P.length?`<div class="pgrid">`+P.map(x=>{const src=job.imgs[x.k]||'';return`<div class="ph1" data-pid="${x.id}"><img src="${esc(src)}" alt="${esc(x.cap||'Job photo')}" data-view="${x.id}"><input class="inp" data-cap="${x.id}" value="${esc(x.cap||'')}" placeholder="Add a note">`+
@@ -995,7 +997,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 $('#jobs').addEventListener('click',e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(!k)return;
   if(k==='export'){saveLocal();saveFile(`stair-sketch-backup-${today()}.json`,JSON.stringify({app:'stair-sketch',saved:Date.now(),jobs},null,0))}
-  else if(k==='login')showLogin();else if(k==='logout'){sbSignedOut();toast('Signed out. Jobs stay on this iPad.')}
+  else if(k==='login')showLogin();else if(k==='offpick')officeStart(true);else if(k==='offresume')officeStart(false);else if(k==='offstop')officeStop();else if(k==='logout'){sbSignedOut();toast('Signed out. Jobs stay on this iPad.')}
   else $('#backupIn').click()});
 $('#backupIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text()),list=Array.isArray(d)?d:d.jobs;if(!Array.isArray(list))throw 0;let n=0;
@@ -1027,10 +1029,10 @@ const cloudApi={doc(p){const id=p.split('/').pop();return{delete:()=>sbUpsert({i
 const writing=new Map();
 async function pushJob(j){if(!cloud||!j||j.sample)return;
   if(writing.get(j.id)){writing.set(j.id,2);return}writing.set(j.id,1);
-  try{const {imgs:im,imgSent,...rest}=j;
+  try{const {imgs:im,imgSent,sentAt,exported,...rest}=j;
     for(const k of Object.keys(im||{})){if(j.imgSent&&j.imgSent[k])continue;
-      await sbFetch('/storage/v1/object/photos/'+sbImg(j.id,k),{method:'POST',headers:{'Content-Type':'text/plain','x-upsert':'true'},body:im[k]});(j.imgSent||(j.imgSent={}))[k]=1}
-    await sbUpsert({id:j.id,updated:j.updated,deleted:false,data:rest});
+      await sbFetch('/storage/v1/object/photos/'+sbImg(j.id,k),{method:'POST',headers:{'Content-Type':'image/jpeg','x-upsert':'true'},body:dataToBlob(im[k])});(j.imgSent||(j.imgSent={}))[k]=1}
+    const sent=j.updated;await sbUpsert({id:j.id,updated:sent,deleted:false,data:rest});j.sentAt=sent;renderJobs();
     idb.put(JSON.parse(JSON.stringify(j))).catch(()=>{});
     if(j===job)setSync('Saved '+hm()+' · shared with the team');
   }catch(e){if(j===job)setSync(navigator.onLine?'Saved on this iPad · will share when it can':'Offline · saved on this iPad')}
@@ -1038,25 +1040,25 @@ async function pushJob(j){if(!cloud||!j||j.sample)return;
 
 let syncing=false;
 async function syncAll(){if(!cloud||syncing||!navigator.onLine)return;syncing=true;let changedCur=false;
-  try{const rows=await (await sbFetch('/rest/v1/jobs?select=id,updated,deleted')).json();const remote=new Map(rows.map(r=>[r.id,r]));
+  try{const rows=await (await sbFetch('/rest/v1/jobs?select=id,updated,deleted,exported')).json();for(const r of rows){const l=jobs.find(j=>j.id===r.id);if(l&&!r.deleted){l.exported=r.exported||0;if(l.updated<=r.updated)l.sentAt=r.updated}}const remote=new Map(rows.map(r=>[r.id,r]));
     for(const r of rows){let l=jobs.find(j=>j.id===r.id);
-      if(r.deleted){if(l&&l.updated<=r.updated){jobs=jobs.filter(x=>x!==l);idb.del(l.id).catch(()=>{});if(job===l){if(!jobs.length)jobs.push(newJob('New job'));openJob(jobs[0])}}continue}
+      if(r.deleted){if(l&&l.updated<=r.updated){jobs=jobs.filter(x=>x!==l);idb.del(l.id).catch(()=>{});if(job===l){if(!jobs.length)jobs.push(Object.assign(newJob('New job'),{sample:true}));openJob(jobs[0])}}continue}
       if(l&&l.updated>=r.updated)continue;
       const got=(await (await sbFetch(sbJob(r.id)+'&select=data')).json())[0];if(!got||!got.data||!Array.isArray(got.data.items))continue;
-      const j=got.data;j.updated=r.updated;j.imgs=(l&&l.imgs)||{};j.imgSent={};for(const k of Object.keys(j.imgs))j.imgSent[k]=1;if(!j.photos)j.photos=[];
-      for(const it of [...j.items.filter(i=>i.t==='i'),...j.photos])if(it.k&&!j.imgs[it.k]){try{j.imgs[it.k]=await (await sbFetch('/storage/v1/object/authenticated/photos/'+sbImg(r.id,it.k))).text();j.imgSent[it.k]=1}catch(e){}}
+      const j=got.data;j.updated=r.updated;j.sentAt=r.updated;j.exported=r.exported||0;j.imgs=(l&&l.imgs)||{};j.imgSent={};for(const k of Object.keys(j.imgs))j.imgSent[k]=1;if(!j.photos)j.photos=[];
+      for(const it of [...j.items.filter(i=>i.t==='i'),...j.photos])if(it.k&&!j.imgs[it.k]){try{j.imgs[it.k]=await respToData(await sbFetch('/storage/v1/object/authenticated/photos/'+sbImg(r.id,it.k)));j.imgSent[it.k]=1}catch(e){}}
       if(l){l.view&&(j.view=l.view);Object.assign(l,j)}else{jobs.push(j);l=j}
       await idb.put(JSON.parse(JSON.stringify(l))).catch(()=>{});if(job===l)changedCur=true}
     if(rows.some(r=>!r.deleted)&&jobs.some(j=>!j.sample)){const sm=jobs.filter(j=>j.sample);if(sm.length){jobs=jobs.filter(j=>!j.sample);for(const j of sm)idb.del(j.id).catch(()=>{});if(sm.includes(job))openJob([...jobs].sort((a,b)=>b.updated-a.updated)[0])}}
     if(changedCur){const v={...view};openJob(job);view=v;req()}
     for(const j of jobs){const r=remote.get(j.id);if(!j.sample&&(!r||(!r.deleted&&j.updated>r.updated)))pushJob(j)}
-    setSync('Synced with the team '+hm());renderJobs();
+    const wait=jobs.filter(isPending).length;setSync(wait?`${wait} job${wait===1?'':'s'} waiting to send`:'Synced with the team '+hm());renderJobs();
   }catch(e){if(cloud)setSync('Saved on this iPad · team sync will retry')}
   syncing=false}
 
 async function initCloud(){if(!SB)return;if(!sbAuth.get()){if(!ls.get('stair-sb-skip'))setTimeout(showLogin,600);return}{const a=sbAuth.get();ME={name:a.name||a.email,email:a.email}}cloud={db:cloudApi,team:true};renderJobs();await syncAll()}
 function teamNote(){if(!SB)return'';const a=sbAuth.get();
-  return a?`<p class="note">Signed in as ${esc(a.name||a.email)} (${esc(a.email)}). Everyone signed in sees the same jobs, and your name goes on the jobs you measure. Changes made offline go up when the iPad is back online.</p><button class="btn wide" data-bk="logout">Sign out</button>`
+  return a?`<p class="note">Signed in as ${esc(a.name||a.email)} (${esc(a.email)}). Everyone signed in sees the same jobs, and your name goes on the jobs you measure. Changes made offline go up when the iPad is back online.</p>${officeNote()}<button class="btn wide" data-bk="logout">Sign out</button>`
     :`<p class="note">Team sync is off. Sign in with your own login to share jobs with everyone.</p><button class="btn wide pri" data-bk="login">Sign in to team sync</button>`}
 function showLogin(){if(!SB||sbAuth.get())return;$('#loginErr').textContent='';$('#lgEmail').value=ls.get('stair-sb-email')||'';$('#lgName').value=ls.get('stair-sb-name')||'';$('#lgPw').value='';openModal($('#loginModal'));setTimeout(()=>($('#lgEmail').value?$('#lgPw'):$('#lgEmail')).focus(),60)}
 $('#loginModal').addEventListener('submit',async e=>{e.preventDefault();const email=$('#lgEmail').value.trim(),pw=$('#lgPw').value,nm=$('#lgName').value.trim();if(!nm){$('#loginErr').textContent='Type your name so jobs show who measured them.';return}if(!email||!pw)return;
@@ -1069,6 +1071,54 @@ $('#lgLater').onclick=()=>{ls.set('stair-sb-skip','1');closeModals()};
 addEventListener('online',()=>syncAll());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncAll()});
 setInterval(()=>{if(document.visibilityState==='visible')syncAll()},45000);
+
+function dataToBlob(d){if(!/^data:/.test(d))return new Blob([d],{type:'text/plain'});const [h,b]=d.split(',');const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:(h.match(/data:([^;]+)/)||[])[1]||'image/jpeg'})}
+async function respToData(r){const ct=r.headers.get('content-type')||'';if(/^text\//.test(ct))return r.text();const b=await r.blob();return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=rej;f.readAsDataURL(b.type?b:new Blob([b],{type:'image/jpeg'}))})}
+const isPending=j=>!!(sbAuth.get()&&!j.sample&&(j.sentAt||0)<j.updated);
+window.jobBadge=j=>isPending(j)?' <small style="color:#c2410c;font-weight:600">· Not sent yet</small>':(j.exported&&j.exported>=j.updated?' <small style="color:#1f8a4c">· In office</small>':'');
+
+/* PWA: office copy. On a computer (Chrome or Edge), writes each job's PDF and photos into a chosen folder,
+   marks it exported, and clears jobs from Supabase 6 months after their last change once they are copied. */
+const CLEAN_MONTHS=6;
+const officeOK=typeof window.showDirectoryPicker==='function';
+let offDir=null,offOn=false,offBusy=false,offStatus='',offNeedsTap=false;
+const offDB=(()=>{let p;try{p=new Promise((res,rej)=>{const r=indexedDB.open('stair-office',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){p=Promise.reject(e)}p.catch(()=>{});
+  const tx=(m,f)=>p.then(d=>new Promise((res,rej)=>{const s=d.transaction('kv',m).objectStore('kv'),r=f(s);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  return{get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k))}})();
+async function officeStart(pick){if(!officeOK)return;
+  try{if(pick){offDir=await window.showDirectoryPicker({mode:'readwrite',id:'stair-office'});await offDB.set('dir',offDir).catch(()=>{})}else offDir=offDir||await offDB.get('dir');
+    if(!offDir)return;let p=await offDir.queryPermission({mode:'readwrite'});if(p!=='granted')p=await offDir.requestPermission({mode:'readwrite'});
+    if(p!=='granted'){offNeedsTap=true;renderJobs();return}
+    offNeedsTap=false;offOn=true;ls.set('stair-office','1');offStatus='Starting…';renderJobs();officeRun()}
+  catch(e){if(e&&e.name==='AbortError')return;offNeedsTap=!!offDir;renderJobs()}}
+function officeStop(){offOn=false;ls.set('stair-office','');offStatus='';renderJobs()}
+const safeName=s=>String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'Job';
+const ymd=t=>{const d=new Date(t||Date.now());return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+async function writeFileTo(dir,name,blob){const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close()}
+async function pdfFor(J,j){for(const [k,src] of Object.entries(j.imgs||{}))if(!imgs.has(j.id+k)){const im=new Image();im.src=src;try{await im.decode()}catch(e){}imgs.set(j.id+k,im)}
+  const keep=job;job=j;try{return (await buildPdf(J)).output('blob')}finally{job=keep;req()}}
+async function officeWrite(J,j){const dir=await offDir.getDirectoryHandle(safeName(`${ymd(j.created)} ${j.name||'Job'} ${j.id.slice(0,4)}`),{create:true});
+  await writeFileTo(dir,safeName(j.name||'Job')+'.pdf',await pdfFor(J,j));
+  let i=0;for(const ph of j.photos||[]){const src=j.imgs&&j.imgs[ph.k];if(!src)continue;i++;await writeFileTo(dir,`Photo ${i}${ph.cap?' - '+safeName(ph.cap).slice(0,50):''}.jpg`,dataToBlob(src))}}
+async function officeRun(){if(!offOn||offBusy||!cloud||!navigator.onLine)return;offBusy=true;let n=0,cl=0;
+  try{while(syncing)await new Promise(r=>setTimeout(r,300));await syncAll();
+    const rows=await (await sbFetch('/rest/v1/jobs?select=id,updated,exported&deleted=eq.false')).json();let J=null;
+    for(const r of rows){if(r.exported&&r.exported>=r.updated)continue;const j=jobs.find(x=>x.id===r.id);if(!j||j.updated!==r.updated)continue;
+      if(!J)J=await loadPdf();await officeWrite(J,j);
+      await sbFetch(sbJob(r.id),{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({exported:r.updated})});r.exported=r.updated;j.exported=r.updated;n++}
+    if(CLEAN_MONTHS){const cut=Date.now()-CLEAN_MONTHS*30.44*864e5;
+      for(const r of rows){if(!(r.exported&&r.exported>=r.updated&&r.updated<cut))continue;const j=jobs.find(x=>x.id===r.id);
+        const keys=Object.keys((j&&j.imgs)||{}).map(k=>r.id+'/'+k);if(keys.length)await sbFetch('/storage/v1/object/photos',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:keys})});
+        await sbUpsert({id:r.id,updated:Date.now(),deleted:true,data:{}});if(j){jobs=jobs.filter(x=>x!==j);idb.del(j.id).catch(()=>{});if(job===j){if(!jobs.length)jobs.push(Object.assign(newJob('New job'),{sample:true}));openJob(jobs[0])}}cl++}}
+    offStatus=`Last checked ${hm()}${n?` · ${n} job${n===1?'':'s'} copied`:''}${cl?` · ${cl} old job${cl===1?'':'s'} cleared`:''}`;if(n)toast(`${n} job${n===1?'':'s'} copied to the office folder`)}
+  catch(e){offStatus='Paused, will try again: '+(e&&e.message||e);if(e&&e.name==='NotAllowedError'){offOn=false;offNeedsTap=true}}
+  offBusy=false;renderJobs()}
+function officeNote(){if(!officeOK||!cloud)return'';
+  if(offOn)return`<p class="note"><b>Office copy is on.</b> New and changed jobs are saved as a PDF with photos into the "${esc(offDir.name)}" folder. Keep this tab open. ${esc(offStatus)}</p><button class="btn wide" data-bk="offpick">Change folder</button><button class="btn wide" data-bk="offstop">Turn off office copy</button>`;
+  if(offNeedsTap)return`<button class="btn wide pri" data-bk="offresume">Resume office copy</button>`;
+  return`<button class="btn wide" data-bk="offpick">Office copy: save jobs to a folder on this computer</button>`}
+setInterval(()=>officeRun(),60000);
+if(officeOK&&ls.get('stair-office')==='1')setTimeout(async()=>{for(let i=0;i<20&&!cloud;i++)await new Promise(r=>setTimeout(r,500));officeStart(false)},1500);
 
 boot();
 }
