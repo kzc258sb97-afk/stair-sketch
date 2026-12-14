@@ -1015,7 +1015,7 @@ function renderJobs(){renderHome();if(!$('#jobs').classList.contains('open'))ret
     (confirmDel===j.id?`<button class="btn danger" data-del="${j.id}">Delete</button><button class="btn" data-nodel="1">Keep</button>`:`<button class="ib" data-dup="${j.id}" title="Duplicate"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button><button class="ib" data-ask="${j.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>`)+`</div>`}).join('')+
     `<p class="note">Jobs are saved on this iPad and work without internet. Make a backup now and then, and keep it in Files or Google Drive.</p>${teamNote()}<button class="btn wide" data-bk="export">Back up all jobs</button><button class="btn wide" data-bk="import">Restore from a backup</button>`}
 $('#jobList').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-  if(d.open){const j=jobs.find(x=>x.id===d.open);if(j){openJob(j);$('#home').classList.remove('open');$('#jobs').classList.remove('open');if(W<=760)$('#jobs').classList.remove('open')}}
+  if(d.open){const j=jobs.find(x=>x.id===d.open);if(j){openJob(j);setTool('select');$('#home').classList.remove('open');$('#jobs').classList.remove('open');if(W<=760)$('#jobs').classList.remove('open')}}
   else if(d.ask){confirmDel=d.ask;renderJobs()}else if(d.nodel){confirmDel=null;renderJobs()}
   else if(d.del){const j=jobs.find(x=>x.id===d.del);jobs=jobs.filter(x=>x!==j);confirmDel=null;idb.del(j.id).catch(()=>{});
     if(cloud&&!j.sample)cloud.db.doc(`data/users/${cloud.uid}/${j.id}`).delete().catch(()=>{});if(!jobs.length)jobs.push(Object.assign(newJob('New job'),{sample:true}));if(job===j){openJob(jobs[0]);showHome()}renderJobs()}
@@ -1134,12 +1134,12 @@ $('#homeFind').addEventListener('input',renderHome);$('#jobFind').addEventListen
 $('#homeMore').onclick=()=>{confirmDel=null;$('#jobs').classList.add('open');renderJobs()};
 $('#homeNew').addEventListener('submit',e=>{e.preventDefault();const a=$('#homeAddr').value.trim();if(!a){$('#homeAddr').focus();return}
   for(const s of jobs.filter(x=>x.sample))idb.del(s.id).catch(()=>{});jobs=jobs.filter(x=>!x.sample);
-  const j=newJob(a);j.addr=a;jobs.push(j);openJob(j);$('#home').classList.remove('open');setTool('line');markDirty();saveLocal();toast('Draw the area, then measure it. Tap Save when you are done.')});
-$('#homeList').addEventListener('click',e=>{const id=e.target.closest('[data-hopen]')?.dataset.hopen;if(!id)return;const j=jobs.find(x=>x.id===id);if(!j)return;openJob(j);$('#home').classList.remove('open')});
+  const j=newJob(a);j.addr=a;jobs.push(j);openJob(j);$('#home').classList.remove('open');setTool('select');markDirty();saveLocal();toast('Draw the area, then measure it. Tap Save when you are done.')});
+$('#homeList').addEventListener('click',e=>{const id=e.target.closest('[data-hopen]')?.dataset.hopen;if(!id)return;const j=jobs.find(x=>x.id===id);if(!j)return;openJob(j);setTool('select');$('#home').classList.remove('open')});
 
 /* ---------- start ---------- */
 function sampleJob(){const j=newJob('First job');j.sample=true;j.addr='';return j}
-async function boot(){resize();setPencilOnly(ls.get('stair-pencil')==='1');renderSwatches();setTool('line');
+async function boot(){resize();setPencilOnly(ls.get('stair-pencil')==='1');renderSwatches();setTool('select');
   try{jobs=await idb.all()||[]}catch(e){try{jobs=JSON.parse(ls.get('stair-sketch-jobs')||'[]')}catch(_){jobs=[]}}
   let first=false;if(!jobs.length){jobs=[sampleJob()];first=true}
   jobs=jobs.map(j=>{if(j.name==='Sample: straight stair'||(j.sample&&j.items.some(i=>i.t==='pl'))){const n=sampleJob();n.id=j.id;n.sample=false;n.updated=Date.now();idb.put(JSON.parse(JSON.stringify(n))).catch(()=>{});setTimeout(()=>pushJob(n),4000);return n}if(!j.photos)j.photos=[];return j});
