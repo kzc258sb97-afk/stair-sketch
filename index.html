@@ -221,6 +221,7 @@ td.x{color:var(--bad);font-weight:600}
 <aside id="jobs">
   <div class="ph"><b style="flex:1;padding-left:8px;font-size:17px">Jobs</b><button class="btn pri" id="newJob">New job</button>
   <button class="ib" id="jobsX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div style="padding:8px 12px 0"><input class="inp" id="jobFind" type="search" placeholder="Search jobs" autocomplete="off"></div>
   <div class="pb" id="jobList"></div>
 </aside>
 
@@ -236,7 +237,7 @@ td.x{color:var(--bad);font-weight:600}
   <div class="card"><b style="font-size:17px">New job</b><p style="margin:4px 0 10px;color:var(--muted);font-size:14px">Type the site address to start. It becomes the job name.</p>
     <form class="hrow" id="homeNew" autocomplete="off"><input class="inp" id="homeAddr" placeholder="Site address" autocomplete="street-address"><button class="btn pri" type="submit" id="homeGo" disabled>Start</button></form></div>
   <h2>Open a job</h2>
-  <input class="inp" id="homeFind" placeholder="Search by address or name" style="margin-bottom:8px;display:none">
+  <input class="inp" id="homeFind" type="search" placeholder="Search jobs, e.g. clarissa" style="margin-bottom:8px" autocomplete="off">
   <div class="card hl" id="homeList"></div>
 </div></div>
 <form class="modal" id="dimModal" autocomplete="off">
@@ -889,7 +890,7 @@ const BKX='<button class="btn wide" data-bkx="1">Back up all jobs</button>';
 $('#jobs').addEventListener('click',e=>{if(!e.target.closest('[data-bkx]'))return;const d=new Date(),t=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');saveFile(`stair-sketch-backup-${t}.json`,JSON.stringify({app:'stair-sketch',saved:Date.now(),jobs:jobs.filter(j=>!j.sample).map(({imgSent,...j})=>j)}))});
 let confirmDel=null;
 function renderJobs(){renderHome();if(!$('#jobs').classList.contains('open'))return;const L=[...jobs].sort((a,b)=>b.updated-a.updated);
-  $('#jobList').innerHTML=L.filter(j=>!j.sample).map(j=>{const nd=j.items.filter(i=>i.t==='d').length,np=(j.photos||[]).length,dt=new Date(j.updated).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  $('#jobList').innerHTML=searchJobs(L.filter(j=>!j.sample),$('#jobFind').value).map(j=>{const nd=j.items.filter(i=>i.t==='d').length,np=(j.photos||[]).length,dt=new Date(j.updated).toLocaleDateString(undefined,{day:'numeric',month:'short'});
     return`<div class="jrow${j===job?' cur':''}"><button class="jo" data-open="${j.id}"><b>${esc(j.name||'Untitled')}${j.sample?' <small>(sample)</small>':''}${window.jobBadge?window.jobBadge(j):''}</b><small>${whoLine(j)?esc(whoLine(j))+'<br>':''}${esc(j.addr||'')}${j.addr?' · ':''}${nd} dimension${nd===1?'':'s'}${np?` · ${np} photo${np===1?'':'s'}`:''} · ${dt}</small></button>`+
     (confirmDel===j.id?`<button class="btn danger" data-del="${j.id}">Delete</button><button class="btn" data-nodel="1">Keep</button>`:`<button class="ib" data-dup="${j.id}" title="Duplicate"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></button><button class="ib" data-ask="${j.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>`)+`</div>`}).join('')+
     `<p class="note">Jobs are saved on this iPad and work without internet. Make a backup now and then, and keep it in Files or Google Drive.</p>${teamNote()}<button class="btn wide" data-bk="export">Back up all jobs</button><button class="btn wide" data-bk="import">Restore from a backup</button>`}
@@ -991,15 +992,25 @@ async function addPhotos(e,onBoard){const fs=[...e.target.files];e.target.value=
   renderPhotos();renderJobs();toast(onBoard?(added.length>1?`${added.length} photos on the board. Drag to move, corner to resize.`:'Photo on the board. Drag to move, pull the corner to resize, draw over it to mark up.'):`${added.length} photo${added.length===1?'':'s'} added`)}
 $('#bPhotos').onclick=()=>openPanel('photos');
 
+/* forgiving job search: every typed word must match a word in the job's name, address or who measured it,
+   by start, anywhere inside, letters in order, or with one small typo */
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let k=1;k<=b.length;k++)c[k]=Math.min(p[k]+1,c[k-1]+1,p[k-1]+(a[i-1]===b[k-1]?0:1));p=c}return p[b.length]}
+function subseq(t,w){let i=0;for(const ch of w)if(ch===t[i])i++;return i===t.length}
+function tokScore(t,w){if(w.startsWith(t))return 4;if(w.includes(t))return 3;if(t.length>=4){const n=t.length>=8?2:1;if(lev(t,w.slice(0,t.length))<=n||lev(t,w)<=n)return 2}if(t.length>=3&&subseq(t,w))return 1;return 0}
+function jobScore(j,q){const words=((j.name||'')+' '+(j.addr||'')+' '+whoLine(j)).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);let sc=0;
+  for(const t of q){let b=0;for(const w of words){const s=tokScore(t,w);if(s>b)b=s;if(b===4)break}if(!b)return 0;sc+=b}return sc}
+function searchJobs(list,q){const T=String(q||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);if(!T.length)return list;
+  return list.map(j=>[j,jobScore(j,T)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]||b[0].updated-a[0].updated).map(x=>x[0])}
+
 /* ---------- start screen ---------- */
 function homeOpen(){return $('#home').classList.contains('open')}
 function showHome(){closePops&&closePops();$('#jobs').classList.remove('open');closePanel&&closePanel();$('#home').classList.add('open');$('#homeAddr').value='';$('#homeGo').disabled=true;$('#homeFind').value='';renderHome()}
 function renderHome(){if(!homeOpen())return;const q=$('#homeFind').value.trim().toLowerCase();const all=[...jobs].filter(j=>!j.sample).sort((a,b)=>b.updated-a.updated);
-  $('#homeFind').style.display=all.length>6?'':'none';const L=q?all.filter(j=>((j.name||'')+' '+(j.addr||'')).toLowerCase().includes(q)):all;
+  const L=searchJobs(all,q);
   $('#homeList').innerHTML=L.length?L.map(j=>{const dt=new Date(j.updated).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}),w=whoLine(j);
     return`<button class="hj" data-hopen="${j.id}"><b>${esc(j.name||j.addr||'Untitled')}${window.jobBadge?window.jobBadge(j):''}</b><small>${j.addr&&j.addr!==j.name?esc(j.addr)+' · ':''}${w?esc(w)+' · ':''}${dt}</small></button>`}).join(''):`<div class="empty">${q?'No jobs match that search.':'No saved jobs yet. Start a new one above.'}</div>`}
 $('#homeAddr').addEventListener('input',e=>{$('#homeGo').disabled=!e.target.value.trim()});
-$('#homeFind').addEventListener('input',renderHome);
+$('#homeFind').addEventListener('input',renderHome);$('#jobFind').addEventListener('input',renderJobs);
 $('#homeMore').onclick=()=>{confirmDel=null;$('#jobs').classList.add('open');renderJobs()};
 $('#homeNew').addEventListener('submit',e=>{e.preventDefault();const a=$('#homeAddr').value.trim();if(!a){$('#homeAddr').focus();return}
   for(const s of jobs.filter(x=>x.sample))idb.del(s.id).catch(()=>{});jobs=jobs.filter(x=>!x.sample);
