@@ -251,6 +251,7 @@ td.x{color:var(--bad);font-weight:600}
   <h2>Open a job</h2>
   <input class="inp" id="homeFind" type="search" placeholder="Search jobs, e.g. clarissa" style="margin-bottom:8px" autocomplete="off">
   <div class="card hl" id="homeList"></div>
+  <p id="homeVer" style="color:var(--muted);font-size:12px;text-align:center;margin:18px 0 0"></p>
 </div></div>
 <form class="modal" id="dimModal" autocomplete="off">
   <h3>Dimension</h3>
@@ -447,7 +448,7 @@ function snapPt(w,tol,skip){let best=null,bd=tol;for(const it of items()){if(it=
   for(const p of ps){const d=Math.hypot(p[0]-w[0],p[1]-w[1]);if(d<bd){bd=d;best=[p[0],p[1]]}}}return best}
 
 /* ---------- point notes and dotted lines ---------- */
-let dotted=ls.get('stair-dot')==='1';
+let dotted=ls.get('stair-dot')==='1';let angPick=[];
 function noteBox(it,z){const fs=dimFs(z),pad=6/z,lh=fs*1.2,L=(it.s||'?').split('\n');const tw=Math.max(...L.map(l=>textW(l,`600 ${fs}px "Barlow Condensed"`)));
   const bw=tw+pad*2,bh=L.length*lh+pad*1.2,right=it.b[0]>=it.a[0];return[right?it.b[0]:it.b[0]-bw,it.b[1]-bh/2,bw,bh,fs,pad,lh,L]}
 function drawNote(c,it,T,z){const col=T.dim,lw=1.5/z,[ax,ay]=it.a,[bx,by]=it.b,[x0,y0,bw,bh,fs,pad,lh,L]=noteBox(it,z);c.save();
@@ -553,7 +554,7 @@ function makeAngle(l1,p1,l2,p2){const d1=[l1.b[0]-l1.a[0],l1.b[1]-l1.a[1]],d2=[l
   return{t:'g',id:rid(),v:V.map(x=>+x.toFixed(1)),a:arm(l1,p1),b:arm(l2,p2)}}
 function inPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,yi]=P[i],[xj,yj]=P[j];if(((yi>y)!==(yj>y))&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
 function addSymbol(k){const [cx,cy]=toW(W/2,H/2-40),it={t:'y',id:rid(),k,at:[+cx.toFixed(1),+cy.toFixed(1)],s:+(Math.max(30,Math.min(200,80/view.z))).toFixed(1),rot:0,c:'ink'};
-  pushUndo();job.items.push(it);setTool('select');sel=new Set([it.id]);changed();toast('Drag it into place. Rotate, flip or resize it from the bar above it.')}
+  pushUndo();job.items.push(it);setTool('select');sel=new Set([it.id]);changed();toast('Drag it into place. Drag the blue points to stretch it.')}
 function editArc(it,fresh){editing={it,arc:true,fresh};$('#txtModal h3').textContent='Radius (mm). Leave blank if not measured';$('#txtSize').style.display='none';$('#txtDel').style.display='';$('#txtVal').value=num(it.v)!=null?fmt(it.v):'';openModal($('#txtModal'));setTimeout(()=>$('#txtVal').focus(),60)}
 function drawItem(c,it,T,z){
   if(it.t==='a')return drawArcIt(c,it,T,z);if(it.t==='g')return drawAng(c,it,T,z);if(it.t==='y')return drawSym(c,it,T);
@@ -606,10 +607,11 @@ function draw(){need=false;clampView();const T=TT();ctx.setTransform(dpr,0,0,dpr
     if(act.type==='note'&&act.b)drawNote(ctx,{a:act.a,b:act.b,s:'…'},T,z);
     if(act.type==='rect'&&act.b){const [x0,y0]=act.a,[x1,y1]=act.b;for(const [p,q] of [[[x0,y0],[x1,y0]],[[x1,y0],[x1,y1]],[[x1,y1],[x0,y1]],[[x0,y1],[x0,y0]]])drawItem(ctx,{t:'l',a:p,b:q,c:color,w:SIZES[size],dot:dotted},T,z)}
     if(act.type==='dim'&&act.b)drawDim(ctx,{a:act.a,b:act.b,off:0,lab:presetLab||'',v:''},T,z);
-    if(act.type==='angle'&&act.b){ctx.save();ctx.strokeStyle=T.dim;ctx.lineWidth=1.5/z;ctx.setLineDash([5/z,4/z]);ctx.beginPath();ctx.moveTo(...act.a);ctx.lineTo(...act.b);ctx.stroke();ctx.restore();
+    if(act.type==='angle'&&act.b&&!angPick.length){ctx.save();ctx.strokeStyle=T.dim;ctx.lineWidth=1.5/z;ctx.setLineDash([5/z,4/z]);ctx.beginPath();ctx.moveTo(...act.a);ctx.lineTo(...act.b);ctx.stroke();ctx.restore();
       for(const l of [act.l1,lineHit(act.b,14/z)])if(l)drawItem(ctx,{t:'l',a:l.a,b:l.b,c:'#1d5fd1',w:l.w+2,hl:1},T,z)}
     if(act.type==='arc'){ctx.save();ctx.fillStyle=T.dim;ctx.beginPath();ctx.arc(...act.c,3/z,0,TAU);ctx.fill();if(act.r){ctx.strokeStyle=T.dim;ctx.globalAlpha=.25;ctx.lineWidth=1/z;ctx.setLineDash([4/z,4/z]);ctx.beginPath();ctx.arc(...act.c,act.r,0,TAU);ctx.stroke()}ctx.restore();
       if(act.a0!=null&&Math.abs(act.sw)>.01)drawArcIt(ctx,{cx:act.c[0],cy:act.c[1],r:act.r,a0:act.a0,a1:act.a0+act.sw,c:color,w:SIZES[size],dot:dotted,pre:1},T,z)}}
+  if(tool==='angle'&&angPick.length){ctx.save();ctx.strokeStyle=T.dim;ctx.fillStyle=T.dim;ctx.lineWidth=1.5/z;ctx.setLineDash([5/z,4/z]);ctx.beginPath();angPick.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));ctx.stroke();ctx.setLineDash([]);for(const q of angPick){ctx.beginPath();ctx.arc(...q,5/z,0,TAU);ctx.fill()}ctx.restore()}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   if(act&&act.type==='marquee'&&act.cur&&act.path.length>1){ctx.strokeStyle=T.sel;ctx.setLineDash([5,4]);ctx.lineWidth=1.5;ctx.fillStyle=T.dark?'rgba(110,162,255,.1)':'rgba(29,95,209,.07)';ctx.beginPath();ctx.moveTo(...act.path[0]);for(const q of act.path)ctx.lineTo(...q);ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([])}
   if(act&&act.type==='erase'&&act.cur){ctx.strokeStyle=T.ink;ctx.lineWidth=1;ctx.beginPath();ctx.arc(...act.cur,act.r,0,7);ctx.stroke()}
@@ -660,7 +662,7 @@ function startTool(pt,e,finger){const s=[pt.x,pt.y],w=toW(...s),z=view.z;
   if(tool==='line'||tool==='rect'||tool==='dline'){const a=snapPt(w,14/z)||w;act={type:tool==='dline'?'line':tool,dot:tool==='dline',id:pt.id,finger,a,b:null};return}
   if(tool==='text'){act={type:'text',id:pt.id,finger,w};return}
   if(tool==='arc'){const c0=snapPt(w,14/z)||w;act={type:'arc',id:pt.id,finger,c:c0,r:0,a0:null,sw:0,last:0,lockR:false};req();return}
-  if(tool==='angle'){act={type:'angle',id:pt.id,finger,a:w,l1:lineHit(w,14/z),b:null};req();return}
+  if(tool==='angle'){const l1=angPick.length?null:lineHit(w,14/z);act={type:'angle',id:pt.id,finger,a:w,l1,b:null};req();return}
   if(tool==='hand'){act={type:'pan',id:pt.id,finger,last:s};return}
   // select
   const hd=handleAt(...s,finger?26:16);if(hd){act={type:'handle',id:pt.id,finger,hd,pushed:false};return}
@@ -752,8 +754,12 @@ function finish(cancel){const a=act;act=null;clearTimeout(holdT);if(!a)return;co
   case'pan':if(a.tapClear&&!a.panned)sel.clear();saveViewSoon();req();break;
   case'marquee':if(a.cur&&a.path.length>=3){const P=a.path.map(q=>toW(...q));
       for(const it of items()){if(it.lock)continue;const b=bbox(it);if(inPoly(P,(b[0]+b[2])/2,(b[1]+b[3])/2))sel.add(it.id)}if(!sel.size)toast('Nothing inside. Draw a loop right around what you want to pick.')}else tickAt(toW(...a.s0));req();break
-  case'angle':{const l2=a.b?lineHit(a.b,14/z):null;if(!a.b||Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1])*z<10){req();break}
-    if(!a.l1||!l2||a.l1===l2){toast('Press on one line and drag onto another line to measure the angle between them.');req();break}
+  case'angle':{const l2=a.b?lineHit(a.b,14/z):null;if(!a.b||Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1])*z<10){
+      const q=snapPt(a.a,14/z)||a.a;angPick.push(q.map(v=>+v.toFixed(1)));
+      if(angPick.length===3){const [p1,v,p3]=angPick;angPick=[];if(Math.hypot(p1[0]-v[0],p1[1]-v[1])<1||Math.hypot(p3[0]-v[0],p3[1]-v[1])<1){toast('Those points are on top of each other. Try again.');req();break}
+        pushUndo();job.items.push({t:'g',id:rid(),v,a:p1,b:p3});changed();break}
+      toast(angPick.length===1?'Now tap the corner (point 2 of 3).':'Now tap the end of the other side (point 3 of 3).');req();break}
+    angPick=[];if(!a.l1||!l2||a.l1===l2){toast('Drag from one line onto another line, or tap 3 points: one end, the corner, the other end.');req();break}
     const g=makeAngle(a.l1,a.a,l2,a.b);if(!g){toast('Those lines are parallel, so there is no angle between them.');req();break}pushUndo();job.items.push(g);changed();break}
   case'arc':{if(a.a0==null||a.r*z<8||Math.abs(a.sw)<.05){toast('Press on the centre, drag out to where the arc starts, then sweep round.');req();break}
     let sw=a.sw;for(const k of [.5,1,1.5,2])if(Math.abs(Math.abs(sw)-k*Math.PI)<4*Math.PI/180)sw=Math.sign(sw)*k*Math.PI;
@@ -819,7 +825,7 @@ function saveJobModal(){job.name=$('#jmName').value.trim()||'Untitled job';job.a
 $('#jobModal').addEventListener('submit',e=>{e.preventDefault();saveJobModal()});$('#jobName').onclick=editJob;
 
 /* ---------- toolbar ---------- */
-function setTool(t){tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));const c=t==='pen'||t==='marker'||t==='text'||t==='line'||t==='dline'||t==='rect'||t==='arc';$('#bDot').style.display=['pen','rect','arc'].includes(t)?'':'none';
+function setTool(t){if(t!=='angle')angPick=[];else if(tool!=='angle'){angPick=[];toast('Angle: drag from one line onto another. Or tap 3 points: one end, the corner, the other end.')}tool=t;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));const c=t==='pen'||t==='marker'||t==='text'||t==='line'||t==='dline'||t==='rect'||t==='arc';$('#bDot').style.display=['pen','rect','arc'].includes(t)?'':'none';
   $('#colors').style.display=$('#sepC').style.display=c?'':'none';$('#sizes').style.display=['pen','marker','line','dline','rect','arc'].includes(t)?'':'none';$('#penModes').style.display=t==='pen'?'inline-flex':'none';$('#tools [data-tool=pen]').classList.toggle('on',t==='pen'||t==='marker');const pm=t==='pen'||t==='marker';$('#penSec').style.display=pm?'':'none';$('#sizeSec').style.display=['pen','marker','line','dline','rect','arc'].includes(t)?'':'none';$('#bStyle').style.display=c?'':'none';$('#penModes').style.display='';renderPenModes();if(t!=='select'){sel.clear()}if(t!=='dim'&&presetLab){presetLab=null;refreshTop()}req()}
 $('#tools').addEventListener('click',e=>{const b=e.target.closest('[data-tool]'),t=b?.dataset.tool;if(!t)return;if((t===tool||(t==='pen'&&tool==='marker'))&&['pen','marker','line','dline','rect','text','arc'].includes(tool)){e.stopPropagation();toggle('#stylePop',b);return}setTool(t)});
 $('#bStyle').onclick=e=>{e.stopPropagation();toggle('#stylePop',$('#bStyle'))};
@@ -1118,7 +1124,7 @@ function searchJobs(list,q){const T=String(q||'').toLowerCase().split(/[^a-z0-9]
 
 /* ---------- start screen ---------- */
 function homeOpen(){return $('#home').classList.contains('open')}
-function showHome(){closePops&&closePops();$('#jobs').classList.remove('open');closePanel&&closePanel();$('#home').classList.add('open');$('#homeAddr').value='';$('#homeGo').disabled=true;$('#homeFind').value='';renderHome()}
+function showHome(){setTimeout(()=>window.onHome&&window.onHome(),50);closePops&&closePops();$('#jobs').classList.remove('open');closePanel&&closePanel();$('#home').classList.add('open');$('#homeAddr').value='';$('#homeGo').disabled=true;$('#homeFind').value='';renderHome()}
 function renderHome(){if(!homeOpen())return;const q=$('#homeFind').value.trim().toLowerCase();const all=[...jobs].filter(j=>!j.sample).sort((a,b)=>b.updated-a.updated);
   const L=searchJobs(all,q);
   $('#homeList').innerHTML=L.length?L.map(j=>{const dt=new Date(j.updated).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}),w=whoLine(j);
@@ -1143,9 +1149,15 @@ async function boot(){resize();setPencilOnly(ls.get('stair-pencil')==='1');rende
 addEventListener('offline',()=>setSync('Offline · saved on this iPad'));
 addEventListener('online',()=>{setSync('Back online · syncing');for(const j of jobs)if(!j.sample)pushJob(j)});
 setTimeout(()=>loadPdf().catch(()=>{}),2500);
-/* PWA: offline app shell, persistent storage, backups */
-if('serviceWorker' in navigator&&location.protocol!=='file:'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{
-  reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('A new version is ready. Close the app and open it again to use it.')})})}).catch(()=>{})})}
+/* PWA: offline app shell, persistent storage, backups. Updates install in the background and apply on the start screen. */
+let swReload=false;
+function tryReload(){if(!swReload)return;if(homeOpen()&&!document.querySelector('.modal.open')){location.reload()}else toast('Update ready. It applies when you tap Save and go back to the start screen.')}
+window.onHome=tryReload;
+if('serviceWorker' in navigator&&location.protocol!=='file:'){let hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl){hadCtrl=true;return}swReload=true;tryReload()});
+  addEventListener('load',()=>{navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{const up=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()});setInterval(up,20*60000);setTimeout(up,3000)}).catch(()=>{})})}
+(async()=>{try{const k=(await caches.keys()).find(x=>x.startsWith('stair-sketch-'));if(k)$('#homeVer').textContent='App version '+k.slice(13,19)}catch(e){}})();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 $('#jobs').addEventListener('click',e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(!k)return;
