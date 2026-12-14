@@ -142,7 +142,7 @@ td.x{color:var(--bad);font-weight:600}
   <button class="ib" id="bUndo" title="Undo (two-finger tap)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
   <button class="ib" id="bRedo" title="Redo (three-finger tap)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
   <div class="sep"></div>
-  <button class="ib" id="bPencil" title="Only Apple Pencil draws"><svg viewBox="0 0 24 24"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5"/></svg><span class="lbl" id="pencilLbl">Finger draws</span></button>
+  <button class="ib" id="bPencil" title="Only the pen (Apple Pencil, S Pen or other active stylus) draws"><svg viewBox="0 0 24 24"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5"/></svg><span class="lbl" id="pencilLbl">Finger draws</span></button>
   <button class="ib" id="bMeas" title="Measurements"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="lbl">Measurements</span></button>
   <button class="ib" id="bPhotos" title="Job photos"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Photos</span></button>
   <button class="ib" id="bExport" title="Share or export"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v6h14v-6"/></svg><span class="lbl">Share</span></button>
@@ -263,7 +263,7 @@ td.x{color:var(--bad);font-weight:600}
 </form>
 <form class="modal" id="txtModal" autocomplete="off">
   <h3>Text</h3>
-  <textarea class="inp" id="txtVal" style="height:110px" placeholder="Write with Apple Pencil or type"></textarea>
+  <textarea class="inp" id="txtVal" style="height:110px" placeholder="Write with your pen or type"></textarea>
   <div class="chips" id="txtSize" style="margin-top:10px"><button type="button" class="chip" data-s="16">Small</button><button type="button" class="chip" data-s="24">Medium</button><button type="button" class="chip" data-s="40">Large</button></div>
   <div class="acts"><button type="button" class="btn danger" id="txtDel">Delete</button><span class="sp"></span><button type="button" class="btn" id="txtCancel">Cancel</button><button type="submit" class="btn pri">Done</button></div>
 </form>
@@ -634,10 +634,10 @@ function redo(){if(!future.length)return;past.push(snap());job.items=JSON.parse(
 let act=null;const pts=new Map();
 const sp=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 let holdT=null;
-function setPencilOnly(v){pencilOnly=v;$('#bPencil').classList.toggle('on',v);$('#pencilLbl').textContent=v?'Pencil only':'Finger draws';ls.set('stair-pencil',v?'1':'0')}
+function setPencilOnly(v){pencilOnly=v;$('#bPencil').classList.toggle('on',v);$('#pencilLbl').textContent=v?'Pen only':'Finger draws';ls.set('stair-pencil',v?'1':'0')}
 cv.addEventListener('pointerdown',e=>{e.preventDefault();closePops();try{cv.setPointerCapture(e.pointerId)}catch(_){}
   const s=sp(e),pt={id:e.pointerId,type:e.pointerType,x:s[0],y:s[1]};
-  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;if(!pencilOnly){setPencilOnly(true);toast('Apple Pencil found. Pencil draws, fingers move and zoom.')}}
+  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;if(!pencilOnly){setPencilOnly(true);toast('Pen found. The pen draws, fingers move and zoom.')}}
     if(act&&(act.finger||act.type==='pinch')){act=null;pts.clear()}}
   if(e.pointerType==='touch'){if(act&&!act.finger&&act.type!=='pinch')return;pts.set(e.pointerId,pt);
     if(pts.size===2){if(act&&act.finger&&act.type==='draw'){act=null}else if(act&&act.type==='finger'&&act.moved){}startPinch();return}
@@ -839,7 +839,7 @@ $('#sizes').addEventListener('click',e=>{const s=e.target.closest('[data-s]')?.d
 $('#bRefresh').onclick=()=>{if(!job)return;openModal($('#clrModal'))};
 $('#clrNo').onclick=closeModals;
 $('#clrModal').addEventListener('submit',e=>{e.preventDefault();pushUndo();job.items=job.items.filter(i=>i.lock||i.tb);sel.clear();closeModals();changed();toast('Board cleared. Tap undo to bring it back.')});
-$('#bSave').onclick=async()=>{await saveNow();showHome()};$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bPencil').onclick=()=>{setPencilOnly(!pencilOnly);toast(pencilOnly?'Only Apple Pencil draws. Use fingers to move, zoom and select.':'Fingers draw too. Use two fingers to move and zoom.')};
+$('#bSave').onclick=async()=>{await saveNow();showHome()};$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bPencil').onclick=()=>{setPencilOnly(!pencilOnly);toast(pencilOnly?'Only the pen draws. Use fingers to move, zoom and select.':'Fingers draw too. Use two fingers to move and zoom.')};
 $('#zIn').onclick=()=>zoomAt(W/2,H/2,view.z*1.25);$('#zOut').onclick=()=>zoomAt(W/2,H/2,view.z/1.25);$('#zFit').onclick=()=>fitView();
 $('#bannerX').onclick=()=>{presetLab=null;refreshTop()};
 function toggle(id,btn){const p=$(id);const open=!p.classList.contains('open');closePops();if(open){p.classList.add('open');const r=btn.getBoundingClientRect();
@@ -1158,7 +1158,7 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){let hadCtrl=!!navi
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl){hadCtrl=true;return}swReload=true;tryReload()});
   addEventListener('load',()=>{navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{const up=()=>reg.update().catch(()=>{});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()});setInterval(up,20*60000);setTimeout(up,3000)}).catch(()=>{})})}
-const APP_VER='4bab66';$('#homeVer').textContent='App version '+APP_VER;
+const APP_VER='fdf8a9';$('#homeVer').textContent='App version '+APP_VER;
 async function hardUpdate(){toast('Updating…');try{if(job&&!job.sample)await saveLocal()}catch(e){}
   try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}catch(e){}try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}
   location.replace(location.pathname+'?v='+Date.now())}
